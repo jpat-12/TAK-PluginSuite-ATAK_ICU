@@ -109,7 +109,8 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
     // survive one; see onNetworkChanged.
     private NetworkMonitor networkMonitor;
 
-    // Reloads settings when ATAK imports a .pref file that targets icu_video_prefs
+    // Reloads settings when ATAK imports a .pref file that targets the ICU store
+    // (PrefKeys.FILE, or the legacy icu_video_prefs block)
     // (Import Manager, data package, MDM). See onPreferencesImported.
     private final PrefImportListener prefImport =
             new PrefImportListener(this::onPreferencesImported);
@@ -1268,7 +1269,7 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
      * ATAK finished importing a {@code .pref} file. If it changed any ICU setting,
      * adopt the new values exactly as Settings → Save would: refresh the UI and, when
      * live, restart the broadcast so the new settings take effect at once. Imports that
-     * don't touch {@code icu_video_prefs} (most of them) are ignored.
+     * don't touch the ICU store (most of them) are ignored.
      */
     private void onPreferencesImported() {
         MediaServerConfig importedSrv = new MediaServerConfig();

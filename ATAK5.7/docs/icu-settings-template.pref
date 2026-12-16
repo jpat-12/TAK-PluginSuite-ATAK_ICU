@@ -5,10 +5,11 @@
   want to change and the device keeps its current value. Full key reference:
   docs/PREF_FILE.md.
 
-  The block name "icu_video_prefs" is required. "class" must match the type below.
+  The block name "com.atakmap.android.icu.plugin_preferences" is required
+  (the pre-3.3.0 name "icu_video_prefs" still works). "class" must match the type below.
 -->
 <preferences>
-  <preference version="1" name="icu_video_prefs">
+  <preference version="1" name="com.atakmap.android.icu.plugin_preferences">
 
     <!-- ═════════════════════════ BROADCAST ═════════════════════════ -->
     <!-- LAN = phone serves RTSP itself · SERVER = push to a media server -->
@@ -40,8 +41,8 @@
          180 = Reverse Portrait · 90 = Reverse Landscape -->
     <entry key="rotation.LAN" class="class java.lang.Integer">-1</entry>
     <entry key="front_camera.LAN" class="class java.lang.Boolean">false</entry>
-    <!-- empty = built-in camera chosen by front_camera · usb · network -->
-    <entry key="camera_id.LAN" class="class java.lang.String"></entry>
+    <!-- auto = built-in camera chosen by front_camera · usb · network -->
+    <entry key="camera_id.LAN" class="class java.lang.String">auto</entry>
     <!-- 1 · 2 · 4 seconds -->
     <entry key="keyframe_sec.LAN" class="class java.lang.Integer">2</entry>
     <entry key="stream_audio.LAN" class="class java.lang.Boolean">true</entry>
@@ -52,7 +53,7 @@
     <entry key="bitrate.SERVER" class="class java.lang.Integer">2500</entry>
     <entry key="rotation.SERVER" class="class java.lang.Integer">-1</entry>
     <entry key="front_camera.SERVER" class="class java.lang.Boolean">false</entry>
-    <entry key="camera_id.SERVER" class="class java.lang.String"></entry>
+    <entry key="camera_id.SERVER" class="class java.lang.String">auto</entry>
     <entry key="keyframe_sec.SERVER" class="class java.lang.Integer">2</entry>
     <entry key="stream_audio.SERVER" class="class java.lang.Boolean">true</entry>
 
