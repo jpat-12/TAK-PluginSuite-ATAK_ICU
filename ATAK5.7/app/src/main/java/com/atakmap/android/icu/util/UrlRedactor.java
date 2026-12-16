@@ -27,10 +27,8 @@ public final class UrlRedactor {
             "passphrase", "token", "key", "auth", "secret"
     };
 
-    /** {@code scheme://userinfo@} — the userinfo is everything up to the last '@' before
-     *  the first '/', '?' or '#' after the scheme. */
-    private static final Pattern USERINFO =
-            Pattern.compile("([A-Za-z][A-Za-z0-9+.-]*://)([^/?#\\s\"'<>]*)@");
+    /** The start of a URL in free text; {@link UrlUserInfo#locate} finds its userinfo. */
+    private static final Pattern SCHEME = Pattern.compile("[A-Za-z][A-Za-z0-9+.-]*://");
 
     private static final Pattern SECRET_QUERY;
     static {
@@ -54,10 +52,10 @@ public final class UrlRedactor {
         if (url == null) return null;
         String out = url;
 
-        // Userinfo: keep the scheme, drop everything up to the last '@' of the authority
-        // (the pattern is greedy, so a raw '@' inside a password is covered too).
-        Matcher m = USERINFO.matcher(out);
-        if (m.find()) out = out.substring(0, m.start(2)) + out.substring(m.end());
+        // Userinfo: keep the scheme, drop everything up to the '@' before the host. A raw
+        // '@', '#', '/' or '?' inside the password stays inside what is dropped.
+        int[] info = UrlUserInfo.locate(out);
+        if (info != null) out = out.substring(0, info[0]) + out.substring(info[1] + 1);
 
         // Secret query parameters: remove the whole name=value pair.
         int q = out.indexOf('?');
@@ -87,10 +85,25 @@ public final class UrlRedactor {
      */
     public static String redact(String text) {
         if (text == null || text.isEmpty()) return text;
-        String out = USERINFO.matcher(text).replaceAll("$1***@");
+        String out = maskUserInfo(text);
         out = SECRET_QUERY.matcher(out).replaceAll("$1***");
         out = STREAMID_CREDS.matcher(out).replaceAll("$1:***");
         return out;
+    }
+
+    /** Every {@code scheme://userinfo@} in {@code text} becomes {@code scheme://***@}. */
+    private static String maskUserInfo(String text) {
+        StringBuilder out = new StringBuilder(text.length());
+        Matcher m = SCHEME.matcher(text);
+        int copied = 0;
+        while (m.find()) {
+            if (m.start() < copied) continue;
+            int[] info = UrlUserInfo.locate(text, m.end() - 3, true);
+            if (info == null) continue;
+            out.append(text, copied, info[0]).append("***");
+            copied = info[1];
+        }
+        return out.append(text, copied, text.length()).toString();
     }
 
     /** MediaMTX SRT stream ids may carry credentials: {@code action:path:user:pass}. */

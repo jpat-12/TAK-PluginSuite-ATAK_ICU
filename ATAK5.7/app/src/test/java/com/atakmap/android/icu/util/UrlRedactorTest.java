@@ -65,4 +65,20 @@ public class UrlRedactorTest {
                 UrlRedactor.redact("streamid=publish:cam:u:p"));
         assertEquals("no url here", UrlRedactor.redact("no url here"));
     }
+
+    @Test public void stripsRawReservedCharactersInPassword() {
+        assertEquals("rtsp://cam.local:554/stream1",
+                UrlRedactor.stripCredentials("rtsp://admin:p#ss@cam.local:554/stream1"));
+        assertEquals("rtsp://cam.local/stream1?tcp",
+                UrlRedactor.stripCredentials("rtsp://admin:a/b?c@cam.local/stream1?tcp"));
+        assertEquals("rtsp://cam.local/s", UrlRedactor.stripCredentials("rtsp://u:p%23ss@cam.local/s"));
+    }
+
+    @Test public void redactsRawReservedCharactersInFreeText() {
+        assertEquals("open rtsp://***@cam.local:554/s failed",
+                UrlRedactor.redact("open rtsp://admin:p#ss@cam.local:554/s failed"));
+        assertEquals("a rtsp://***@h1/x and rtsp://***@h2/y",
+                UrlRedactor.redact("a rtsp://u:a/b@h1/x and rtsp://v:c?d@h2/y"));
+        assertEquals("rtsp://cam.local:554/path@x", UrlRedactor.redact("rtsp://cam.local:554/path@x"));
+    }
 }

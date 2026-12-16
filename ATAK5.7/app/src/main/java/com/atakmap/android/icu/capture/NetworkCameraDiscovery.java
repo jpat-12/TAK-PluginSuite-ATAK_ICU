@@ -3,6 +3,7 @@ package com.atakmap.android.icu.capture;
 import android.content.Context;
 import android.net.wifi.WifiManager;
 
+import com.atakmap.android.icu.util.UrlUserInfo;
 import com.atakmap.coremap.log.Log;
 
 import java.io.InputStream;
@@ -266,6 +267,8 @@ public final class NetworkCameraDiscovery {
             String target = "rtsp://" + host + ":554/" + path;
             int verdict = describe(host, target, userInfo);
             if (verdict == 200) {
+                // userInfo is still percent-encoded, so a password with '#', '@' or '/'
+                // stays inside the userinfo of the URL handed back.
                 String url = userInfo != null
                         ? "rtsp://" + userInfo + "@" + host + ":554/" + path : target;
                 Log.d(TAG, "camera at " + target);
@@ -288,7 +291,8 @@ public final class NetworkCameraDiscovery {
             OutputStream out = s.getOutputStream();
             String auth = userInfo != null
                     ? "Authorization: Basic " + android.util.Base64.encodeToString(
-                            userInfo.getBytes(StandardCharsets.UTF_8), android.util.Base64.NO_WRAP) + "\r\n"
+                            basicCredentials(userInfo).getBytes(StandardCharsets.UTF_8),
+                            android.util.Base64.NO_WRAP) + "\r\n"
                     : "";
             out.write(("DESCRIBE " + target + " RTSP/1.0\r\nCSeq: 1\r\n" + auth
                     + "Accept: application/sdp\r\nUser-Agent: ATAK-ICU\r\n\r\n")
@@ -326,19 +330,28 @@ public final class NetworkCameraDiscovery {
 
     private static String hostOf(String url) {
         try {
-            java.net.URI u = new java.net.URI(url.trim());
+            java.net.URI u = new java.net.URI(UrlUserInfo.normalize(url.trim()));
             return u.getHost();
         } catch (Exception e) {
             return null;
         }
     }
 
-    /** user:pass from the hint URL, kept only for the SAME host it was typed for. */
+    /** user:pass from the hint URL, still percent-encoded, kept only for the SAME host
+     *  it was typed for. */
     private static String credsOf(String url, String host) {
         try {
-            java.net.URI u = new java.net.URI(url.trim());
-            if (u.getUserInfo() != null && host.equals(u.getHost())) return u.getUserInfo();
+            java.net.URI u = new java.net.URI(UrlUserInfo.normalize(url.trim()));
+            if (u.getRawUserInfo() != null && host.equals(u.getHost())) return u.getRawUserInfo();
         } catch (Exception ignored) {}
         return null;
+    }
+
+    /** Encoded {@code user:pass} → the decoded {@code user:pass} Basic auth carries. */
+    private static String basicCredentials(String rawUserInfo) {
+        int colon = rawUserInfo.indexOf(':');
+        if (colon < 0) return UrlUserInfo.decode(rawUserInfo) + ":";
+        return UrlUserInfo.decode(rawUserInfo.substring(0, colon)) + ":"
+                + UrlUserInfo.decode(rawUserInfo.substring(colon + 1));
     }
 }

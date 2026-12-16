@@ -31,8 +31,16 @@
 - **Logs are redacted.** The field diagnostic log and logcat mask URL credentials.
 - New `.pref` keys: `lan_viewer_username`, `lan_viewer_password`, `lan_allow_cellular`,
   `record_to_gallery` (see `docs/PREF_FILE.md`).
+- **Passwords with `#`, `@`, `:`, `/`, `?`, `%` or `+` work.** Stream and camera URLs
+  percent-encode the user name and password, and a URL typed with a raw password
+  (`rtsp://admin:p#ss@cam/stream1`) is re-encoded before it is parsed, so the host is no
+  longer lost. A scanned password keeps a literal `+` (it used to become a space). The
+  network-camera finder keeps the login encoded when it builds the camera URL, and
+  logs and shared URLs drop such a login completely. The RTSP push escapes `"` and `\`
+  in the user name it sends.
 - Unit tests for URL redaction, RTSP request parsing, Digest auth and the interface
-  policy (`app/src/test`).
+  policy, URL credential encoding, stream-URL/QR parsing, `.pref` settings import
+  (including the shipped template) and the transport send queue (`app/src/test`).
 
 ### WinTAK-ICU
 - **"Use TLS" now applies.** With it on, RTMP is sent as RTMPS and RTSP as RTSPS. For
@@ -44,6 +52,11 @@
   the SA group 239.2.3.1:6969 regardless of the URL. The UDP default is now
   `udp://239.255.0.1:5004`.
 - The sensor CoT never carries credentials, even ones typed into the Stream URL box.
+- **SRT credentials reach the server.** They used to be appended as `?user=&pass=`,
+  which MediaMTX does not read for SRT. They now go into the MediaMTX stream id
+  (`streamid=publish:path:user:pass`), percent-encoded like the RTSP and RTMP forms.
+  Streaming refuses, with a reason, an SRT URL with credentials but no stream id, and an
+  SRT user name or password containing `:`.
 - The `%TEMP%` FFmpeg command file has credentials masked and is deleted when the
   stream stops; FFmpeg error lines shown in the status are masked too.
 

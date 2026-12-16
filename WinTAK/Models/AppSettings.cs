@@ -133,11 +133,21 @@ namespace ICUVideoStreamer.Models
 
                 // Inject credentials using the correct format per protocol:
                 // RTSP uses standard userinfo in the URL (rtsp://user:pass@host/path)
-                // RTMP/SRT/others use MediaMTX query-string format (?user=X&pass=Y)
+                // SRT uses MediaMTX's stream id (streamid=publish:path:user:pass)
+                // RTMP/others use MediaMTX query-string format (?user=X&pass=Y)
+                // Every value is percent-encoded (Uri.EscapeDataString), so '#', '@', ':',
+                // '/', '?', '&', '+' and '%' in a password survive; FFmpeg decodes them.
                 if (!string.IsNullOrEmpty(StreamUsername) && !string.IsNullOrEmpty(StreamPassword))
                 {
                     string p = proto;
-                    if (p == "RTSP" || p == "RTSPS")
+                    if (p == "SRT")
+                    {
+                        // FFmpeg's libsrt ignores ?user=/&pass=, so they never reached the
+                        // server. MediaMTX reads them from the stream id instead; Validate()
+                        // refuses the cases that can't be expressed there.
+                        fullUrl = AppendSrtStreamIdCredentials(fullUrl, StreamUsername, StreamPassword);
+                    }
+                    else if (p == "RTSP" || p == "RTSPS")
                     {
                         // FFmpeg publishes via RTSP ANNOUNCE + digest auth challenge-response.
                         // Credentials must be in the URL userinfo so FFmpeg can answer the 401.
@@ -162,6 +172,27 @@ namespace ICUVideoStreamer.Models
 
                 return fullUrl;
             }
+        }
+
+        private static readonly System.Text.RegularExpressions.Regex SrtStreamId =
+            new System.Text.RegularExpressions.Regex(@"([?&]streamid=)([^&#]*)",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        /// <summary>The stream id of an SRT URL, still percent-encoded, or null.</summary>
+        internal static string SrtStreamIdOf(string url)
+        {
+            var m = SrtStreamId.Match(url ?? "");
+            return m.Success ? m.Groups[2].Value : null;
+        }
+
+        /// <summary><c>streamid=publish:path</c> → <c>streamid=publish:path:user:pass</c>.</summary>
+        internal static string AppendSrtStreamIdCredentials(string url, string user, string pass)
+        {
+            var m = SrtStreamId.Match(url ?? "");
+            if (!m.Success) return url;
+            string creds = ":" + Uri.EscapeDataString(user) + ":" + Uri.EscapeDataString(pass);
+            return url.Substring(0, m.Groups[2].Index + m.Groups[2].Length) + creds
+                 + url.Substring(m.Groups[2].Index + m.Groups[2].Length);
         }
 
         /// <summary>Display-safe URL — credentials masked.</summary>
@@ -201,6 +232,20 @@ namespace ICUVideoStreamer.Models
             if (UseTls && (p == "SRT" || p == "UDP"))
                 return "\"Use TLS\" isn't available for " + p + ". Use RTMPS or RTSPS, or turn TLS off"
                      + (p == "SRT" ? " and protect the SRT stream with a passphrase." : ".");
+
+            if (p == "SRT" && !string.IsNullOrEmpty(StreamUsername) && !string.IsNullOrEmpty(StreamPassword))
+            {
+                // MediaMTX takes SRT credentials from "publish:path:user:pass" and splits it
+                // on ':', so neither part can contain one, and there must be a stream id.
+                string sid = SrtStreamIdOf(EffectiveBaseUrl + (string.IsNullOrEmpty(StreamKey) ? "" : "/" + StreamKey));
+                string decoded = sid == null ? null : Uri.UnescapeDataString(sid);
+                if (decoded == null || decoded.Split(':').Length != 2)
+                    return "SRT with a username and password needs a stream id in the URL, e.g. "
+                         + "srt://server:8890?streamid=publish:mystream (leave Stream Key empty).";
+                if (StreamUsername.Contains(":") || StreamPassword.Contains(":"))
+                    return "For SRT, the username and password can't contain ':' (MediaMTX "
+                         + "separates them with ':'). Change the password, or use RTSPS/RTMPS.";
+            }
 
             if (p == "UDP")
             {

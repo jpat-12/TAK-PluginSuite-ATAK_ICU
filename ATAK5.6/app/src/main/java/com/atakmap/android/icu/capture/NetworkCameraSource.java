@@ -7,6 +7,7 @@ import android.view.Surface;
 
 import com.atakmap.android.icu.util.DiagLog;
 import com.atakmap.android.icu.util.UrlRedactor;
+import com.atakmap.android.icu.util.UrlUserInfo;
 import com.atakmap.coremap.log.Log;
 
 import java.io.BufferedInputStream;
@@ -161,7 +162,8 @@ public class NetworkCameraSource {
     private void run(String rawUrl) {
         resetSessionState();
         try {
-            URI uri = new URI(rawUrl.trim());
+            // Re-encode a password typed with raw '#', '@', '/' or '?' so the host parses.
+            URI uri = new URI(UrlUserInfo.normalize(rawUrl.trim()));
             if (!"rtsp".equalsIgnoreCase(uri.getScheme()))
                 throw new IllegalArgumentException("Only rtsp:// camera URLs are supported");
             String host = uri.getHost();

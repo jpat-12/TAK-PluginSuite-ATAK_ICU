@@ -417,7 +417,7 @@ public class RtspPusher {
         String ha2 = md5(method + ":" + uri);
         String response;
         StringBuilder h = new StringBuilder("Authorization: Digest ")
-                .append("username=\"").append(user).append("\", ")
+                .append("username=\"").append(quoted(user)).append("\", ")
                 .append("realm=\"").append(realm).append("\", ")
                 .append("nonce=\"").append(nonce).append("\", ")
                 .append("uri=\"").append(uri).append("\"");
@@ -432,6 +432,13 @@ public class RtspPusher {
         h.append(", response=\"").append(response).append("\"");
         if (opaque != null) h.append(", opaque=\"").append(opaque).append("\"");
         return h.append("\r\n").toString();
+    }
+
+    /** RFC 2616 quoted-string body: a user name may contain '"' or a backslash. The password
+     *  never appears in a header; it only feeds the hash. */
+    static String quoted(String s) {
+        if (s == null) return "";
+        return s.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
     /** Extract a quoted (or bare) parameter value from a header line. */
