@@ -6,6 +6,7 @@ import android.util.Base64;
 import android.view.Surface;
 
 import com.atakmap.android.icu.util.DiagLog;
+import com.atakmap.android.icu.util.UrlRedactor;
 import com.atakmap.coremap.log.Log;
 
 import java.io.BufferedInputStream;
@@ -231,7 +232,8 @@ public class NetworkCameraSource {
             fail("Network camera stopped sending (no data for " + (READ_TIMEOUT_MS / 1000) + "s)");
         } catch (Exception e) {
             if (running) DiagLog.w(TAG, "session error: " + e);
-            fail("Network camera: " + e.getMessage());
+            // A URI parse error quotes the input URL, login included — redact it.
+            fail("Network camera: " + UrlRedactor.redact(e.getMessage()));
         } finally {
             try { if (socket != null) socket.close(); } catch (Exception ignored) {}
             releaseDecoder();

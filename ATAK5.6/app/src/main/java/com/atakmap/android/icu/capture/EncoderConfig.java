@@ -100,6 +100,28 @@ public class EncoderConfig {
      */
     public int fovRangeM = 100;
 
+    /**
+     * Optional viewer login for the on-device (LAN) RTSP server. Empty user = open, the
+     * long-standing behaviour. When set, viewers must authenticate with RTSP Digest; the
+     * credentials are never put in CoT, so each viewer enters them in their own player.
+     */
+    public String lanViewerUser = "";
+    public String lanViewerPass = "";
+
+    /**
+     * Let the on-device RTSP server accept viewers arriving over mobile data. Off by
+     * default: the LAN stream is for the local network or mesh, and a cellular address
+     * (IPv6 especially) can be reachable from the internet.
+     */
+    public boolean lanAllowCellular = false;
+
+    /**
+     * Save recordings to the shared gallery (DCIM, media-scanned) instead of the plugin's
+     * private storage. Off by default so footage isn't exposed to every app with media
+     * access, or synced off the device by a gallery backup.
+     */
+    public boolean recordToGallery = false;
+
     /** A field-by-field copy, so a caller can adjust one run's config (e.g. a preview
      *  with audio off) without touching the operator's saved settings. */
     public EncoderConfig copy() {
@@ -121,6 +143,10 @@ public class EncoderConfig {
         c.recordFps       = recordFps;
         c.fovRefreshSec   = fovRefreshSec;
         c.fovRangeM       = fovRangeM;
+        c.lanViewerUser   = lanViewerUser;
+        c.lanViewerPass   = lanViewerPass;
+        c.lanAllowCellular = lanAllowCellular;
+        c.recordToGallery = recordToGallery;
         return c;
     }
 }
