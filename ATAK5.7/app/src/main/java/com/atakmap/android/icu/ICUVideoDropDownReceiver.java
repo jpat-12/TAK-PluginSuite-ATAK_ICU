@@ -3,8 +3,10 @@ package com.atakmap.android.icu;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.graphics.Matrix;
 import android.graphics.RectF;
@@ -44,6 +46,7 @@ import com.atakmap.android.icu.ui.StreamStatusWidget;
 import com.atakmap.android.icu.ui.qr.QrScanDialog;
 import com.atakmap.android.icu.util.DiagLog;
 import com.atakmap.android.icu.util.NetworkMonitor;
+import com.atakmap.android.icu.util.PowerPressDetector;
 import com.atakmap.android.icu.util.PrefImportListener;
 import com.atakmap.android.icu.util.Prefs;
 import com.atakmap.android.icu.util.StreamUrlParser;
@@ -186,6 +189,7 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
         refreshDestBadge();
         refreshDestToggle();
         statusWidget.setEnabled(config.showStatusWidget);
+        applyPowerDoublePress();
         sensor.clearStaleFov();   // clear any FOV a prior build left stuck on the self marker
 
         // Settings page (pushed overlay with its own back button).
@@ -846,6 +850,90 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
         wakeLock = null;
     }
 
+    // ── Power button double-press (opt-in) ───────────────────────────────────────
+    // An app can't read the power key, but each press flips the screen and Android
+    // broadcasts SCREEN_OFF / SCREEN_ON. Two flips close together are a double press
+    // (PowerPressDetector). These are system broadcasts, so the receiver goes on the
+    // ATAK Activity context, not AtakBroadcast. No confirm dialog on this path: the
+    // screen may be off, and the vibration is the confirmation.
+
+    private final PowerPressDetector powerPresses = new PowerPressDetector();
+    private BroadcastReceiver powerReceiver;
+
+    /** Register or drop the screen-flip receiver to match the saved setting. */
+    private void applyPowerDoublePress() {
+        if (config.powerDoublePress) registerPowerReceiver();
+        else unregisterPowerReceiver();
+    }
+
+    private void registerPowerReceiver() {
+        if (powerReceiver != null) return;
+        powerPresses.reset();
+        powerReceiver = new BroadcastReceiver() {
+            @Override public void onReceive(Context c, Intent i) {
+                String a = i.getAction();
+                if (!Intent.ACTION_SCREEN_OFF.equals(a) && !Intent.ACTION_SCREEN_ON.equals(a))
+                    return;
+                if (powerPresses.onScreenFlip(android.os.SystemClock.elapsedRealtime()))
+                    ui.post(ICUVideoDropDownReceiver.this::onPowerDoublePress);
+            }
+        };
+        IntentFilter f = new IntentFilter();
+        f.addAction(Intent.ACTION_SCREEN_OFF);
+        f.addAction(Intent.ACTION_SCREEN_ON);
+        try {
+            atakContext().registerReceiver(powerReceiver, f);
+        } catch (Throwable t) {
+            Log.w(TAG, "power button receiver: " + t.getMessage());
+            powerReceiver = null;
+        }
+    }
+
+    private void unregisterPowerReceiver() {
+        if (powerReceiver == null) return;
+        try {
+            atakContext().unregisterReceiver(powerReceiver);
+        } catch (Throwable ignored) {}
+        powerReceiver = null;
+        powerPresses.reset();
+    }
+
+    /** Start or stop the broadcast from a power double-press; vibrate to confirm. */
+    private void onPowerDoublePress() {
+        DiagLog.d(TAG, "power double-press, live=" + isBroadcasting());
+        if (isBroadcasting()) {
+            stopBroadcast();
+            vibrate(new long[]{ 0, 150, 120, 150 });         // two pulses: stopped
+            return;
+        }
+        boolean netCam = EncoderConfig.CAMERA_ID_NETWORK.equals(config.cameraId);
+        if ((!netCam && !hasCameraPermission())
+                || (config.streamAudio && !hasMicPermission())) {
+            vibrate(new long[]{ 0, 60, 80, 60, 80, 60 });    // three short: can't start
+            Toast.makeText(pluginContext,
+                    "ICU: grant camera/mic access once from the panel to use the power button.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        startBroadcast();
+        vibrate(new long[]{ 0, 400 });                       // one long pulse: live
+    }
+
+    private void vibrate(long[] pattern) {
+        try {
+            android.os.Vibrator v = (android.os.Vibrator)
+                    atakContext().getSystemService(Context.VIBRATOR_SERVICE);
+            if (v == null || !v.hasVibrator()) return;
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                v.vibrate(android.os.VibrationEffect.createWaveform(pattern, -1));
+            } else {
+                v.vibrate(pattern, -1);
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "vibrate: " + t.getMessage());
+        }
+    }
+
     // ── Blackout (fake screen-off that keeps capture alive) ──────────────────────
     // A true screen-off backgrounds ATAK and Android cuts the camera after ~5s. Instead
     // we keep the screen ON but paint it fully black at minimum brightness: the app stays
@@ -1284,6 +1372,7 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
         // copy is stale, and saving it would undo the import.
         hideSettingsPage();
         statusWidget.setEnabled(config.showStatusWidget);
+        applyPowerDoublePress();
         refreshDestBadge();
         refreshDestToggle();
         applyPreviewRotation();
@@ -1559,6 +1648,14 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
             final int[] screenSel = { config.streamWithScreenOff ? 1 : 0 };
             final Button screenBtn = addPicker(ctx, dispCard, "Keep streaming when screen off",
                     screenOpts[screenSel[0]]);
+            // Opt-in: double-press power to start/stop. Off by default because it shares
+            // the button with Android's own double-press gesture (camera / custom app).
+            final CharSequence[] powerOpts = { "Off", "On — double-press power to start/stop" };
+            final int[] powerSel = { config.powerDoublePress ? 1 : 0 };
+            final Button powerBtn = addPicker(ctx, dispCard, "Power button start/stop",
+                    powerOpts[powerSel[0]]);
+            powerBtn.setOnClickListener(x -> picker(ctx, "Power button start/stop", powerOpts,
+                    i -> { powerSel[0] = i; powerBtn.setText(powerOpts[i]); }));
 
             // Read the on-screen VIDEO fields into the profile for the currently selected
             // destination (sel[0]) — called before flipping destinations and on Save.
@@ -1690,6 +1787,7 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
                 config.fovRangeM = Math.max(1, intOf(fovRange, 100));
                 config.showStatusWidget = widgetSel[0] == 0;
                 config.streamWithScreenOff = screenSel[0] == 1;
+                config.powerDoublePress = powerSel[0] == 1;
 
                 // Persist the active destination's profile (with the server + global
                 // fields), then the other destination's — edits made while it was
@@ -1699,6 +1797,7 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
                         ? MediaServerConfig.Destination.LAN : MediaServerConfig.Destination.SERVER,
                         profiles[1 - sel[0]]);
                 statusWidget.setEnabled(config.showStatusWidget);
+                applyPowerDoublePress();
                 if (isBroadcasting()) root.setKeepScreenOn(!config.streamWithScreenOff);
                 refreshDestBadge();
                 refreshDestToggle();
@@ -2039,6 +2138,7 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
     @Override
     protected void disposeImpl() {
         prefImport.unregister();
+        unregisterPowerReceiver();
         getMapView().removeOnMapViewResizedListener(orientationWatcher);
         stopRecording(false);
         stopNetworkMonitor();

@@ -106,6 +106,7 @@ suffix (for example `fps`), and then the default.
 |---|---|---|---|
 | `show_status_widget` | B | `true` = show the live-status badge on the map | `true` |
 | `stream_screen_off` | B | `true` = keep streaming when the screen is off | `false` |
+| `power_double_press` | B | `true` = double-press the power button to start/stop the broadcast (vibrates) | `false` |
 
 ## Security
 
