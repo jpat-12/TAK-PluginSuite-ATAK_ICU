@@ -5,6 +5,7 @@ using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
 using System.Security.Cryptography;
 using System.Text;
+using ICUVideoStreamer.Services;
 
 namespace ICUVideoStreamer.Models
 {
@@ -74,15 +75,57 @@ namespace ICUVideoStreamer.Models
 
         // ── Derived URLs ─────────────────────────────────────────────────────────
 
+        /// <summary>
+        /// The protocol actually used. "Use TLS" upgrades RTMP to RTMPS and RTSP to RTSPS;
+        /// SRT and UDP have no TLS form (see <see cref="Validate"/>).
+        /// </summary>
+        public string EffectiveProtocol
+        {
+            get
+            {
+                string p = (StreamProtocol ?? "RTMP").ToUpperInvariant();
+                if (UseTls && p == "RTMP") return "RTMPS";
+                if (UseTls && p == "RTSP") return "RTSPS";
+                return p;
+            }
+        }
+
+        /// <summary>True when the stream (and any credentials) travel inside TLS.</summary>
+        public bool IsEncryptedTransport
+        {
+            get { string p = EffectiveProtocol; return p == "RTMPS" || p == "RTSPS"; }
+        }
+
+        /// <summary>The configured URL with its scheme matching <see cref="EffectiveProtocol"/>,
+        /// so a URL typed as rtmp:// still goes out over TLS when "Use TLS" is on.</summary>
+        public string EffectiveBaseUrl
+        {
+            get
+            {
+                string url = (StreamUrl ?? "").Trim().TrimEnd('/');
+                string p = EffectiveProtocol;
+                if (p == "RTMPS") return SwapScheme(url, "rtmp://", "rtmps://");
+                if (p == "RTSPS") return SwapScheme(url, "rtsp://", "rtsps://");
+                return url;
+            }
+        }
+
+        private static string SwapScheme(string url, string from, string to)
+        {
+            return url.StartsWith(from, StringComparison.OrdinalIgnoreCase)
+                ? to + url.Substring(from.Length)
+                : url;
+        }
+
         /// <summary>Full URL passed to FFmpeg — includes injected credentials.</summary>
         public string FullStreamUrl
         {
             get
             {
-                string proto = (StreamProtocol ?? "").ToUpperInvariant();
+                string proto = EffectiveProtocol;
 
                 // Build base URL + stream key for all protocols
-                string baseUrl = (StreamUrl ?? "").TrimEnd('/');
+                string baseUrl = EffectiveBaseUrl;
                 string streamKey = StreamKey ?? "";
                 string fullUrl = string.IsNullOrEmpty(streamKey)
                     ? baseUrl
@@ -121,27 +164,65 @@ namespace ICUVideoStreamer.Models
             }
         }
 
-        /// <summary>Display-safe URL — password replaced with asterisks.</summary>
-        public string DisplayStreamUrl
-        {
-            get
-            {
-                if (string.IsNullOrEmpty(StreamPassword)) return FullStreamUrl;
-                return FullStreamUrl.Replace(
-                    Uri.EscapeDataString(StreamPassword), "***");
-            }
-        }
+        /// <summary>Display-safe URL — credentials masked.</summary>
+        public string DisplayStreamUrl => UrlRedactor.Redact(FullStreamUrl);
 
-        /// <summary>Public stream URL without embedded credentials — safe to broadcast in CoT and OpenTAK registration.</summary>
+        /// <summary>
+        /// Public stream URL without any credentials — safe to broadcast in CoT. Strips a
+        /// login typed into the Stream URL box too, not just the separate password field.
+        /// </summary>
         public string PublicStreamUrl
         {
             get
             {
-                string url = (StreamUrl ?? "").TrimEnd('/');
+                string url = EffectiveBaseUrl;
                 string key = StreamKey ?? "";
-                return string.IsNullOrEmpty(key) ? url : url + "/" + key;
+                if ((StreamProtocol ?? "").Equals("UDP", StringComparison.OrdinalIgnoreCase))
+                    key = "";   // UDP sends to the address as given; no stream key path
+                return UrlRedactor.StripCredentials(string.IsNullOrEmpty(key) ? url : url + "/" + key);
             }
         }
+
+        // ── Validation ───────────────────────────────────────────────────────────
+
+        // TAK's own multicast groups and well-known CoT ports. Streaming video into them
+        // floods every TAK client on the network with MPEG-TS it tries to parse as CoT.
+        private static readonly string[] ReservedTakGroups = { "239.2.3.1", "224.10.10.1" };
+        private static readonly int[]    ReservedTakPorts  = { 4242, 6969, 17012 };
+
+        /// <summary>
+        /// Why these settings can't be streamed, or null if they can. Checked before FFmpeg
+        /// starts so a bad setting is refused with a reason instead of silently ignored.
+        /// </summary>
+        public string Validate()
+        {
+            string p = (StreamProtocol ?? "RTMP").ToUpperInvariant();
+
+            if (UseTls && (p == "SRT" || p == "UDP"))
+                return "\"Use TLS\" isn't available for " + p + ". Use RTMPS or RTSPS, or turn TLS off"
+                     + (p == "SRT" ? " and protect the SRT stream with a passphrase." : ".");
+
+            if (p == "UDP")
+            {
+                if (!Uri.TryCreate((StreamUrl ?? "").Trim(), UriKind.Absolute, out Uri u)
+                    || !u.Scheme.Equals("udp", StringComparison.OrdinalIgnoreCase)
+                    || string.IsNullOrEmpty(u.Host) || u.Port <= 0)
+                    return "UDP needs a stream URL like udp://239.255.0.1:5004.";
+                string host = u.Host.Trim('[', ']');
+                if (Array.IndexOf(ReservedTakGroups, host) >= 0)
+                    return "udp://" + host + " is a TAK situational-awareness/chat multicast group. "
+                         + "Pick a different group for video (e.g. udp://239.255.0.1:5004).";
+                if (Array.IndexOf(ReservedTakPorts, u.Port) >= 0)
+                    return "UDP port " + u.Port + " is used by TAK for CoT. Pick a different port "
+                         + "for video (e.g. 5004).";
+            }
+            return null;
+        }
+
+        /// <summary>True when a password is set but would travel without TLS.</summary>
+        public bool CredentialsWithoutTls =>
+            !string.IsNullOrEmpty(StreamUsername) && !string.IsNullOrEmpty(StreamPassword)
+            && !IsEncryptedTransport;
 
         // ── Persistence ──────────────────────────────────────────────────────────
 

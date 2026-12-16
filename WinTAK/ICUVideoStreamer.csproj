@@ -137,6 +137,7 @@
     <Compile Include="Services\KlvService.cs" />
     <Compile Include="Services\TsWriter.cs" />
     <Compile Include="Services\StreamingService.cs" />
+    <Compile Include="Services\UrlRedactor.cs" />
     <Compile Include="SettingsWindow.xaml.cs">
       <DependentUpon>SettingsWindow.xaml</DependentUpon>
     </Compile>

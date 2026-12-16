@@ -34,6 +34,17 @@ namespace ICUVideoStreamer.Services
             _settings = settings;
         }
 
+        // Diagnostic copy of the FFmpeg command line, credentials masked. Removed when the
+        // stream stops, so nothing about the stream lingers in %TEMP%.
+        private static string CommandLogPath =>
+            Path.Combine(Path.GetTempPath(), "ICUVideoStreamer_ffmpeg_cmd.txt");
+
+        private static void DeleteCommandLog()
+        {
+            try { if (File.Exists(CommandLogPath)) File.Delete(CommandLogPath); }
+            catch { /* non-fatal */ }
+        }
+
         public void Start(string klvPipeName = null)
         {
             if (IsStreaming) return;
@@ -44,18 +55,25 @@ namespace ICUVideoStreamer.Services
                 return;
             }
 
+            string invalid = _settings.Validate();
+            if (invalid != null)
+            {
+                StatusChanged?.Invoke(invalid);
+                return;
+            }
+
             lock (_stderrLines) _stderrLines.Clear();
             string args = BuildArguments(klvPipeName);
 
-            // Write the full FFmpeg command to a temp file for diagnostics.
-            // Check %TEMP%\ICUVideoStreamer_ffmpeg_cmd.txt if KLV is not appearing.
+            // Write the FFmpeg command to a temp file for diagnostics, credentials masked.
+            // Check %TEMP%\ICUVideoStreamer_ffmpeg_cmd.txt while streaming if KLV is not
+            // appearing; it is deleted when the stream stops.
             try
             {
-                string log = Path.Combine(Path.GetTempPath(), "ICUVideoStreamer_ffmpeg_cmd.txt");
-                File.WriteAllText(log,
+                File.WriteAllText(CommandLogPath,
                     DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "\r\n"
                     + _settings.ResolvedFfmpegPath + "\r\n"
-                    + args + "\r\n");
+                    + UrlRedactor.Redact(args) + "\r\n");
             }
             catch { /* non-fatal */ }
 
@@ -82,18 +100,23 @@ namespace ICUVideoStreamer.Services
                 _ffmpeg.BeginErrorReadLine();
                 IsStreaming = true;
 
-                string p = (_settings.StreamProtocol ?? "").ToUpperInvariant();
+                string p = _settings.EffectiveProtocol;
                 bool klvSkipped = klvPipeName != null &&
                                   (p == "RTSP" || p == "RTSPS" || p == "RTMP" || p == "RTMPS");
-                StatusChanged?.Invoke(klvSkipped
+                string status = klvSkipped
                     ? "Streaming (no KLV on " + p + " — publish SRT to send KLV)"
-                    : "Streaming");
+                    : "Streaming";
+                // Not silent: the server login is crossing the network unencrypted.
+                if (_settings.CredentialsWithoutTls)
+                    status += " — warning: password sent without TLS (turn on \"Use TLS\")";
+                StatusChanged?.Invoke(status);
             }
             catch (Exception ex)
             {
                 IsStreaming = false;
-                StatusChanged?.Invoke("Failed to start FFmpeg: " + ex.Message);
+                StatusChanged?.Invoke("Failed to start FFmpeg: " + UrlRedactor.Redact(ex.Message));
                 _ffmpeg = null;
+                DeleteCommandLog();
             }
         }
 
@@ -112,6 +135,7 @@ namespace ICUVideoStreamer.Services
             catch { }
 
             _ffmpeg = null;
+            DeleteCommandLog();
             StatusChanged?.Invoke("Stopped");
             Stopped?.Invoke();
         }
@@ -119,7 +143,8 @@ namespace ICUVideoStreamer.Services
         private string BuildArguments(string klvPipeName = null)
         {
             var parts = new List<string>();
-            string proto = (_settings.StreamProtocol ?? "RTMP").ToUpperInvariant();
+            // RTMPS/RTSPS when "Use TLS" is on — FullStreamUrl carries the matching scheme.
+            string proto = _settings.EffectiveProtocol;
 
             // KLV requires an MPEG-TS container, so it can only ride SRT / UDP
             // (-f mpegts carries the data PID natively). Direct RTSP publish can
@@ -237,8 +262,10 @@ namespace ICUVideoStreamer.Services
                     parts.Add(string.Format("-f mpegts \"{0}\"", streamUrl));
                     break;
                 case "UDP":
+                    // The configured address (Validate() keeps it off TAK's SA/chat groups).
                     if (klvEnabled) parts.Add("-map 0 -map 1:d -c:d copy");
-                    parts.Add("-f mpegts \"udp://239.2.3.1:6969\"");
+                    parts.Add(string.Format("-f mpegts \"{0}\"",
+                        SanitizeArg((_settings.StreamUrl ?? "").Trim())));
                     break;
                 default: // RTMP / RTMPS
                     parts.Add(string.Format("-f flv \"{0}\"", streamUrl));
@@ -272,11 +299,12 @@ namespace ICUVideoStreamer.Services
         {
             if (string.IsNullOrEmpty(e.Data)) return;
 
-            // Keep a rolling window of the last 5 lines for error reporting
+            // Keep a rolling window of the last 5 lines for error reporting. FFmpeg quotes
+            // the output URL in its errors, so mask credentials before they reach the UI.
             lock (_stderrLines)
             {
                 if (_stderrLines.Count >= 5) _stderrLines.Dequeue();
-                _stderrLines.Enqueue(e.Data.Trim());
+                _stderrLines.Enqueue(UrlRedactor.Redact(e.Data.Trim()));
             }
 
             var match = BitrateRegex.Match(e.Data);
@@ -287,6 +315,7 @@ namespace ICUVideoStreamer.Services
         private void OnFfmpegExited(object sender, EventArgs e)
         {
             IsStreaming = false;
+            DeleteCommandLog();
 
             string lastOutput;
             lock (_stderrLines)

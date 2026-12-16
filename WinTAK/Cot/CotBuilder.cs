@@ -1,5 +1,6 @@
 using System;
 using System.Text;
+using ICUVideoStreamer.Services;
 
 namespace ICUVideoStreamer.Cot
 {
@@ -25,6 +26,9 @@ namespace ICUVideoStreamer.Cot
             double vfov            = 34,  // vertical field of view, degrees (kept for KLV)
             string sensorModel     = "WinTAK-ICU")
         {
+            // Goes to every TAK client on the network: never let credentials go with it.
+            streamUrl = UrlRedactor.StripCredentials(streamUrl);
+
             DateTime now   = DateTime.UtcNow;
             DateTime stale = now.AddSeconds(60); // 6× the 10-second refresh interval
 
