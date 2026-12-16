@@ -49,11 +49,20 @@ public final class Prefs {
     private Prefs() {}
 
     public static void load(Context ctx, MediaServerConfig srv, EncoderConfig enc) {
-        PrefReader r = reader(ctx);
+        load(reader(ctx), deviceCallsign(), srv, enc);
+        encryptPlaintextSecrets(ctx);
+    }
 
+    /**
+     * Fills {@code srv}/{@code enc} from stored values. Split from {@link #load(Context,
+     * MediaServerConfig, EncoderConfig)} so what a {@code .pref} import provisions can be
+     * checked on the JVM without a Context.
+     *
+     * @param callsign the operator's callsign, or null if unknown
+     */
+    static void load(PrefReader r, String callsign, MediaServerConfig srv, EncoderConfig enc) {
         // Default the alias + stream path to the operator's callsign so two operators on
         // default settings don't collide on the same server path (e.g. both "icu").
-        String callsign = deviceCallsign();
         String defAlias = (callsign != null) ? callsign : "VIDEO_1";
         String defPath  = (callsign != null) ? pathSafe(callsign) : "icu";
 
@@ -91,7 +100,6 @@ public final class Prefs {
         enc.lanAllowCellular = r.getBoolean(LAN_ALLOW_CELLULAR, false);
 
         loadProfileInto(r, srv.destination, enc);
-        encryptPlaintextSecrets(ctx);
     }
 
     /** Re-save any secret that is still plaintext (e.g. just provisioned by a .pref). */
