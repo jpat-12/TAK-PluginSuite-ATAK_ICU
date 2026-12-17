@@ -3,20 +3,20 @@ package com.atakmap.android.icu.serve;
 import android.util.Base64;
 import android.util.Log;
 
-import java.io.BufferedReader;
+import java.io.BufferedInputStream;
 import java.io.IOException;
-import java.io.InputStreamReader;
+import java.io.InputStream;
 import java.io.PrintWriter;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
+import java.net.NetworkInterface;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.SocketException;
 import java.util.Arrays;
 import java.util.Random;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * PHASE 2 — Minimal RTSP/RTP server that distributes H.264 from the phone camera.
@@ -24,6 +24,12 @@ import java.util.regex.Pattern;
  *
  * <p>Ported from the proven TAK_ICU implementation. Wrapped by
  * {@link OnDeviceRtspTransport} to fit the {@link Transport} abstraction.</p>
+ *
+ * <p>Every peer is untrusted. Requests are parsed by {@link RtspRequest} (size capped,
+ * range checked), each connection catches its own failures, and the number of
+ * connections is capped, so one bad client can't take ATAK down. Optionally viewers must
+ * log in ({@link RtspDigestAuth}), and by default connections arriving on a cellular
+ * interface are refused ({@link LanAccessPolicy}).</p>
  */
 public class RtspServer {
 
@@ -51,6 +57,27 @@ public class RtspServer {
         this.audioChannels = channels;
     }
 
+    /** Most simultaneous RTSP connections (viewers plus half-open handshakes). */
+    static final int MAX_CLIENTS = 16;
+    /** A client must finish OPTIONS → PLAY within this; after PLAY it may sit idle. */
+    private static final int HANDSHAKE_TIMEOUT_MS = 15_000;
+
+    // Access control, set before start() (see OnDeviceRtspTransport).
+    private volatile String  viewerUser = "";
+    private volatile String  viewerPass = "";
+    private volatile boolean allowCellular;
+
+    /** Require viewers to log in with Digest auth. Empty user = no login (the default). */
+    public void setViewerCredentials(String user, String pass) {
+        this.viewerUser = user == null ? "" : user.trim();
+        this.viewerPass = pass == null ? "" : pass;
+    }
+
+    /** Accept viewers arriving over mobile data too (default: LAN/mesh interfaces only). */
+    public void setAllowCellular(boolean allow) { this.allowCellular = allow; }
+
+    public boolean requiresLogin() { return !viewerUser.isEmpty(); }
+
     private ServerSocket serverSocket;
     private Thread       acceptThread;
     private volatile boolean running;
@@ -72,18 +99,53 @@ public class RtspServer {
         serverSocket = new ServerSocket(PORT);
         acceptThread = new Thread(() -> {
             while (running) {
+                Socket s = null;
                 try {
-                    Socket s        = serverSocket.accept();
+                    s = serverSocket.accept();
+                    if (!admit(s)) { closeQuietly(s); continue; }
                     ClientSession c = new ClientSession(s);
                     clients.add(c);
-                    new Thread(c).start();
+                    Thread t = new Thread(c, "ICU-RtspClient");
+                    t.setDaemon(true);
+                    t.start();
                 } catch (IOException e) {
                     if (running) Log.e(TAG, "Accept error", e);
+                } catch (Throwable t) {
+                    // Never let one connection end the accept loop (or, uncaught, ATAK).
+                    Log.e(TAG, "Accept failure", t);
+                    closeQuietly(s);
                 }
             }
         }, "ICU-RtspAccept");
         acceptThread.start();
         Log.d(TAG, "RTSP server listening on :" + PORT);
+    }
+
+    /** Connection-level gate: client cap and the cellular-interface policy. */
+    private boolean admit(Socket s) {
+        if (clients.size() >= MAX_CLIENTS) {
+            Log.w(TAG, "refusing RTSP connection: " + MAX_CLIENTS + " already open");
+            return false;
+        }
+        if (!allowCellular && arrivedOnCellular(s)) {
+            Log.w(TAG, "refusing RTSP connection on a mobile-data interface");
+            return false;
+        }
+        return true;
+    }
+
+    private static boolean arrivedOnCellular(Socket s) {
+        try {
+            NetworkInterface nif = NetworkInterface.getByInetAddress(s.getLocalAddress());
+            return nif != null && LanAccessPolicy.isCellularInterfaceName(nif.getName());
+        } catch (SocketException | RuntimeException e) {
+            return false;   // unknown interface: fall back to accepting, as before
+        }
+    }
+
+    private static void closeQuietly(Socket s) {
+        if (s == null) return;
+        try { s.close(); } catch (IOException ignored) {}
     }
 
     public void stop() {
@@ -140,6 +202,9 @@ public class RtspServer {
         private int clientRtpPort;
         private int serverRtpPort;
         private final int sessionId = new Random().nextInt(99999999) + 1;
+        /** Non-null when viewers must log in; one nonce per connection. */
+        private final RtspDigestAuth auth;
+        private boolean authenticated;
 
         // ── KLV track (trackID=1) — set up only if the client asks for it via SDP's
         // second m-line; players that only SETUP trackID=0 never touch these. ──────
@@ -155,63 +220,54 @@ public class RtspServer {
         private final int audioSsrc = new Random().nextInt();
         private volatile int audioSeq = 0;
 
-        ClientSession(Socket s) { this.socket = s; }
+        ClientSession(Socket s) {
+            this.socket = s;
+            String u = viewerUser;
+            this.auth = u.isEmpty() ? null : new RtspDigestAuth(u, viewerPass);
+        }
 
         @Override
         public void run() {
             try {
                 clientAddr = socket.getInetAddress();
-                BufferedReader in  = new BufferedReader(new InputStreamReader(socket.getInputStream()));
-                PrintWriter    out = new PrintWriter(socket.getOutputStream(), true);
-                StringBuilder  req = new StringBuilder();
-                String line;
-                while (active && (line = in.readLine()) != null) {
-                    if (line.isEmpty()) {
-                        processRequest(req.toString(), out);
-                        req = new StringBuilder();
-                    } else {
-                        req.append(line).append("\r\n");
-                    }
+                socket.setSoTimeout(HANDSHAKE_TIMEOUT_MS);
+                InputStream in  = new BufferedInputStream(socket.getInputStream(), 8192);
+                PrintWriter out = new PrintWriter(socket.getOutputStream(), true);
+                RtspRequest req;
+                while (active && (req = RtspRequest.read(in)) != null) {
+                    processRequest(req, out);
                 }
             } catch (IOException e) {
                 if (active) Log.d(TAG, "Client gone: " + e.getMessage());
+            } catch (Throwable t) {
+                // A malformed request costs this connection only — never the ATAK process.
+                Log.w(TAG, "Client dropped after a bad request: " + t);
             } finally {
                 cleanup();
             }
         }
 
-        private void processRequest(String req, PrintWriter out) {
-            if (req.isEmpty()) return;
-            String[] lines  = req.split("\r\n");
-            String[] first  = lines[0].split(" ");
-            String   method = first[0];
-            String   uri    = first.length > 1 ? first[1] : "";
-            String   cseq   = "0";
-            int[]    clientPort = {-1};
-            for (String l : lines) {
-                if (l.startsWith("CSeq:"))      cseq = l.substring(5).trim();
-                if (l.startsWith("Transport:")) parseTransport(l, clientPort);
+        private void processRequest(RtspRequest req, PrintWriter out) {
+            String method = req.method;
+            String cseq   = req.cseq();
+            if (auth != null && !authenticated && !"OPTIONS".equals(method)) {
+                if (!auth.verify(method, req.header("Authorization"))) {
+                    respond(out, 401, "Unauthorized", cseq, auth.challengeHeader());
+                    return;
+                }
+                authenticated = true;
             }
             switch (method) {
                 case "OPTIONS":  handleOptions(out, cseq);  break;
                 case "DESCRIBE": handleDescribe(out, cseq); break;
-                case "SETUP":    handleSetup(out, cseq, uri, clientPort[0]); break;
+                case "SETUP":
+                    handleSetup(out, cseq, RtspRequest.parseTrackId(req.uri),
+                            RtspRequest.parseClientPort(req.header("Transport")));
+                    break;
                 case "PLAY":     handlePlay(out, cseq);     break;
                 case "TEARDOWN": handleTeardown(out, cseq); break;
                 default:         respond(out, 405, "Method Not Allowed", cseq, ""); break;
             }
-        }
-
-        private void parseTransport(String line, int[] clientPort) {
-            Matcher m = Pattern.compile("client_port=(\\d+)").matcher(line);
-            if (m.find()) clientPort[0] = Integer.parseInt(m.group(1));
-        }
-
-        /** Extracts the trackID from a SETUP request URI (e.g. .../live/trackID=1). Bare
-         *  URIs with no trackID (older/simpler clients) default to 0 — the video track. */
-        private int trackIdOf(String uri) {
-            Matcher m = Pattern.compile("trackID=(\\d+)").matcher(uri);
-            return m.find() ? Integer.parseInt(m.group(1)) : 0;
         }
 
         private void handleOptions(PrintWriter out, String cseq) {
@@ -225,20 +281,27 @@ public class RtspServer {
                     "Content-Length: " + sdp.length() + "\r\n", sdp);
         }
 
-        private void handleSetup(PrintWriter out, String cseq, String uri, int clientPort) {
-            int track = trackIdOf(uri);
+        private void handleSetup(PrintWriter out, String cseq, int track, int clientPort) {
+            if (track < 0) { respond(out, 404, "Not Found", cseq, ""); return; }
+            // Only UDP unicast with a usable client_port is served; anything else (TCP
+            // interleaved, a missing or out-of-range port) gets a clean refusal.
+            if (clientPort < 0) { respond(out, 461, "Unsupported Transport", cseq, ""); return; }
             int srvPort;
             try {
+                // A repeated SETUP replaces the track's socket rather than leaking it.
                 if (track == 2) {
+                    closeUdp(audioUdpSocket);
                     audioClientRtpPort = clientPort;
                     audioUdpSocket     = new DatagramSocket();
                     srvPort = audioUdpSocket.getLocalPort();
                 } else if (track == 1) {
+                    closeUdp(klvUdpSocket);
                     klvClientRtpPort = clientPort;
                     klvUdpSocket     = new DatagramSocket();
                     klvServerRtpPort = klvUdpSocket.getLocalPort();
                     srvPort = klvServerRtpPort;
                 } else {
+                    closeUdp(udpSocket);
                     clientRtpPort = clientPort;
                     udpSocket     = new DatagramSocket();
                     serverRtpPort = udpSocket.getLocalPort();
@@ -254,6 +317,12 @@ public class RtspServer {
         }
 
         private void handlePlay(PrintWriter out, String cseq) {
+            if (udpSocket == null) {   // PLAY before a video SETUP: nothing to send to
+                respond(out, 455, "Method Not Valid in This State", cseq, "");
+                return;
+            }
+            // Handshake done: a viewer may now sit quietly on the control connection.
+            try { socket.setSoTimeout(0); } catch (SocketException ignored) {}
             playing = true;
             if (listener != null) listener.onClientConnected();
             respond(out, 200, "OK", cseq, "Session: " + sessionId + "\r\n");
@@ -350,7 +419,7 @@ public class RtspServer {
             int seq = klvSeq++;
             byte[] p = buildRtpPacket(klv, 0, klv.length, seq, rtpTs, true, (byte) 97, klvSsrc);
             try { klvUdpSocket.send(new DatagramPacket(p, p.length, clientAddr, klvClientRtpPort)); }
-            catch (IOException e) { Log.w(TAG, "KLV UDP: " + e.getMessage()); }
+            catch (IOException | RuntimeException e) { Log.w(TAG, "KLV UDP: " + e.getMessage()); }
         }
 
         /** One AAC access unit as an RFC 3640 (AAC-hbr) RTP packet on the audio track —
@@ -366,7 +435,7 @@ public class RtspServer {
             int seq = audioSeq++;
             byte[] p = buildRtpPacket(payload, 0, payload.length, seq, rtpTs, true, (byte) 98, audioSsrc);
             try { audioUdpSocket.send(new DatagramPacket(p, p.length, clientAddr, audioClientRtpPort)); }
-            catch (IOException e) { Log.w(TAG, "audio UDP: " + e.getMessage()); }
+            catch (IOException | RuntimeException e) { Log.w(TAG, "audio UDP: " + e.getMessage()); }
         }
 
         private void fuA(byte[] d, int off, int len, long ts, int seq, boolean lastMark) {
@@ -403,8 +472,10 @@ public class RtspServer {
         }
 
         private void sendUdp(byte[] data) {
+            // These run on the transport's sender thread: an exception escaping here would
+            // stop the stream for every viewer, so any per-client failure stays per-client.
             try { udpSocket.send(new DatagramPacket(data, data.length, clientAddr, clientRtpPort)); }
-            catch (IOException e) { Log.w(TAG, "UDP: " + e.getMessage()); }
+            catch (IOException | RuntimeException e) { Log.w(TAG, "UDP: " + e.getMessage()); }
         }
 
         private byte[] strip(byte[] d) {
@@ -416,6 +487,10 @@ public class RtspServer {
             if (d.length > 4 && d[0] == 0 && d[1] == 0 && d[2] == 0 && d[3] == 1) return 4;
             if (d.length > 3 && d[0] == 0 && d[1] == 0 && d[2] == 1) return 3;
             return 0;
+        }
+
+        private void closeUdp(DatagramSocket d) {
+            if (d != null) d.close();
         }
 
         void close() {

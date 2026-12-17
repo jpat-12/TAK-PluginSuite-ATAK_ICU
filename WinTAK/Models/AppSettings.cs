@@ -5,6 +5,7 @@ using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
 using System.Security.Cryptography;
 using System.Text;
+using ICUVideoStreamer.Services;
 
 namespace ICUVideoStreamer.Models
 {
@@ -74,15 +75,57 @@ namespace ICUVideoStreamer.Models
 
         // ── Derived URLs ─────────────────────────────────────────────────────────
 
+        /// <summary>
+        /// The protocol actually used. "Use TLS" upgrades RTMP to RTMPS and RTSP to RTSPS;
+        /// SRT and UDP have no TLS form (see <see cref="Validate"/>).
+        /// </summary>
+        public string EffectiveProtocol
+        {
+            get
+            {
+                string p = (StreamProtocol ?? "RTMP").ToUpperInvariant();
+                if (UseTls && p == "RTMP") return "RTMPS";
+                if (UseTls && p == "RTSP") return "RTSPS";
+                return p;
+            }
+        }
+
+        /// <summary>True when the stream (and any credentials) travel inside TLS.</summary>
+        public bool IsEncryptedTransport
+        {
+            get { string p = EffectiveProtocol; return p == "RTMPS" || p == "RTSPS"; }
+        }
+
+        /// <summary>The configured URL with its scheme matching <see cref="EffectiveProtocol"/>,
+        /// so a URL typed as rtmp:// still goes out over TLS when "Use TLS" is on.</summary>
+        public string EffectiveBaseUrl
+        {
+            get
+            {
+                string url = (StreamUrl ?? "").Trim().TrimEnd('/');
+                string p = EffectiveProtocol;
+                if (p == "RTMPS") return SwapScheme(url, "rtmp://", "rtmps://");
+                if (p == "RTSPS") return SwapScheme(url, "rtsp://", "rtsps://");
+                return url;
+            }
+        }
+
+        private static string SwapScheme(string url, string from, string to)
+        {
+            return url.StartsWith(from, StringComparison.OrdinalIgnoreCase)
+                ? to + url.Substring(from.Length)
+                : url;
+        }
+
         /// <summary>Full URL passed to FFmpeg — includes injected credentials.</summary>
         public string FullStreamUrl
         {
             get
             {
-                string proto = (StreamProtocol ?? "").ToUpperInvariant();
+                string proto = EffectiveProtocol;
 
                 // Build base URL + stream key for all protocols
-                string baseUrl = (StreamUrl ?? "").TrimEnd('/');
+                string baseUrl = EffectiveBaseUrl;
                 string streamKey = StreamKey ?? "";
                 string fullUrl = string.IsNullOrEmpty(streamKey)
                     ? baseUrl
@@ -90,11 +133,21 @@ namespace ICUVideoStreamer.Models
 
                 // Inject credentials using the correct format per protocol:
                 // RTSP uses standard userinfo in the URL (rtsp://user:pass@host/path)
-                // RTMP/SRT/others use MediaMTX query-string format (?user=X&pass=Y)
+                // SRT uses MediaMTX's stream id (streamid=publish:path:user:pass)
+                // RTMP/others use MediaMTX query-string format (?user=X&pass=Y)
+                // Every value is percent-encoded (Uri.EscapeDataString), so '#', '@', ':',
+                // '/', '?', '&', '+' and '%' in a password survive; FFmpeg decodes them.
                 if (!string.IsNullOrEmpty(StreamUsername) && !string.IsNullOrEmpty(StreamPassword))
                 {
                     string p = proto;
-                    if (p == "RTSP" || p == "RTSPS")
+                    if (p == "SRT")
+                    {
+                        // FFmpeg's libsrt ignores ?user=/&pass=, so they never reached the
+                        // server. MediaMTX reads them from the stream id instead; Validate()
+                        // refuses the cases that can't be expressed there.
+                        fullUrl = AppendSrtStreamIdCredentials(fullUrl, StreamUsername, StreamPassword);
+                    }
+                    else if (p == "RTSP" || p == "RTSPS")
                     {
                         // FFmpeg publishes via RTSP ANNOUNCE + digest auth challenge-response.
                         // Credentials must be in the URL userinfo so FFmpeg can answer the 401.
@@ -121,27 +174,100 @@ namespace ICUVideoStreamer.Models
             }
         }
 
-        /// <summary>Display-safe URL — password replaced with asterisks.</summary>
-        public string DisplayStreamUrl
+        private static readonly System.Text.RegularExpressions.Regex SrtStreamId =
+            new System.Text.RegularExpressions.Regex(@"([?&]streamid=)([^&#]*)",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        /// <summary>The stream id of an SRT URL, still percent-encoded, or null.</summary>
+        internal static string SrtStreamIdOf(string url)
         {
-            get
-            {
-                if (string.IsNullOrEmpty(StreamPassword)) return FullStreamUrl;
-                return FullStreamUrl.Replace(
-                    Uri.EscapeDataString(StreamPassword), "***");
-            }
+            var m = SrtStreamId.Match(url ?? "");
+            return m.Success ? m.Groups[2].Value : null;
         }
 
-        /// <summary>Public stream URL without embedded credentials — safe to broadcast in CoT and OpenTAK registration.</summary>
+        /// <summary><c>streamid=publish:path</c> → <c>streamid=publish:path:user:pass</c>.</summary>
+        internal static string AppendSrtStreamIdCredentials(string url, string user, string pass)
+        {
+            var m = SrtStreamId.Match(url ?? "");
+            if (!m.Success) return url;
+            string creds = ":" + Uri.EscapeDataString(user) + ":" + Uri.EscapeDataString(pass);
+            return url.Substring(0, m.Groups[2].Index + m.Groups[2].Length) + creds
+                 + url.Substring(m.Groups[2].Index + m.Groups[2].Length);
+        }
+
+        /// <summary>Display-safe URL — credentials masked.</summary>
+        public string DisplayStreamUrl => UrlRedactor.Redact(FullStreamUrl);
+
+        /// <summary>
+        /// Public stream URL without any credentials — safe to broadcast in CoT. Strips a
+        /// login typed into the Stream URL box too, not just the separate password field.
+        /// </summary>
         public string PublicStreamUrl
         {
             get
             {
-                string url = (StreamUrl ?? "").TrimEnd('/');
+                string url = EffectiveBaseUrl;
                 string key = StreamKey ?? "";
-                return string.IsNullOrEmpty(key) ? url : url + "/" + key;
+                if ((StreamProtocol ?? "").Equals("UDP", StringComparison.OrdinalIgnoreCase))
+                    key = "";   // UDP sends to the address as given; no stream key path
+                return UrlRedactor.StripCredentials(string.IsNullOrEmpty(key) ? url : url + "/" + key);
             }
         }
+
+        // ── Validation ───────────────────────────────────────────────────────────
+
+        // TAK's own multicast groups and well-known CoT ports. Streaming video into them
+        // floods every TAK client on the network with MPEG-TS it tries to parse as CoT.
+        private static readonly string[] ReservedTakGroups = { "239.2.3.1", "224.10.10.1" };
+        private static readonly int[]    ReservedTakPorts  = { 4242, 6969, 17012 };
+
+        /// <summary>
+        /// Why these settings can't be streamed, or null if they can. Checked before FFmpeg
+        /// starts so a bad setting is refused with a reason instead of silently ignored.
+        /// </summary>
+        public string Validate()
+        {
+            string p = (StreamProtocol ?? "RTMP").ToUpperInvariant();
+
+            if (UseTls && (p == "SRT" || p == "UDP"))
+                return "\"Use TLS\" isn't available for " + p + ". Use RTMPS or RTSPS, or turn TLS off"
+                     + (p == "SRT" ? " and protect the SRT stream with a passphrase." : ".");
+
+            if (p == "SRT" && !string.IsNullOrEmpty(StreamUsername) && !string.IsNullOrEmpty(StreamPassword))
+            {
+                // MediaMTX takes SRT credentials from "publish:path:user:pass" and splits it
+                // on ':', so neither part can contain one, and there must be a stream id.
+                string sid = SrtStreamIdOf(EffectiveBaseUrl + (string.IsNullOrEmpty(StreamKey) ? "" : "/" + StreamKey));
+                string decoded = sid == null ? null : Uri.UnescapeDataString(sid);
+                if (decoded == null || decoded.Split(':').Length != 2)
+                    return "SRT with a username and password needs a stream id in the URL, e.g. "
+                         + "srt://server:8890?streamid=publish:mystream (leave Stream Key empty).";
+                if (StreamUsername.Contains(":") || StreamPassword.Contains(":"))
+                    return "For SRT, the username and password can't contain ':' (MediaMTX "
+                         + "separates them with ':'). Change the password, or use RTSPS/RTMPS.";
+            }
+
+            if (p == "UDP")
+            {
+                if (!Uri.TryCreate((StreamUrl ?? "").Trim(), UriKind.Absolute, out Uri u)
+                    || !u.Scheme.Equals("udp", StringComparison.OrdinalIgnoreCase)
+                    || string.IsNullOrEmpty(u.Host) || u.Port <= 0)
+                    return "UDP needs a stream URL like udp://239.255.0.1:5004.";
+                string host = u.Host.Trim('[', ']');
+                if (Array.IndexOf(ReservedTakGroups, host) >= 0)
+                    return "udp://" + host + " is a TAK situational-awareness/chat multicast group. "
+                         + "Pick a different group for video (e.g. udp://239.255.0.1:5004).";
+                if (Array.IndexOf(ReservedTakPorts, u.Port) >= 0)
+                    return "UDP port " + u.Port + " is used by TAK for CoT. Pick a different port "
+                         + "for video (e.g. 5004).";
+            }
+            return null;
+        }
+
+        /// <summary>True when a password is set but would travel without TLS.</summary>
+        public bool CredentialsWithoutTls =>
+            !string.IsNullOrEmpty(StreamUsername) && !string.IsNullOrEmpty(StreamPassword)
+            && !IsEncryptedTransport;
 
         // ── Persistence ──────────────────────────────────────────────────────────
 

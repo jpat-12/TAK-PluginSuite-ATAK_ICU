@@ -4,6 +4,7 @@ import android.os.Handler;
 import android.os.Looper;
 
 import com.atakmap.android.cot.CotMapComponent;
+import com.atakmap.android.icu.util.UrlRedactor;
 import com.atakmap.android.maps.MapItem;
 import com.atakmap.android.maps.MapView;
 import com.atakmap.android.maps.Marker;
@@ -42,12 +43,12 @@ public class StreamSensorMarker {
 
     /** Begin dropping/updating the sensor marker carrying {@code videoUrl}. */
     public void start(String videoUrl, String alias) {
-        this.url = videoUrl;
+        this.url = UrlRedactor.stripCredentials(videoUrl);   // shared in CoT
         if (alias != null && !alias.trim().isEmpty()) this.alias = alias.trim();
         this.uid = "ICU-CAM-" + UUID.randomUUID();
         active = true;
         handler.post(tick);
-        Log.d(TAG, "sensor marker start: " + videoUrl);
+        Log.d(TAG, "sensor marker start: " + url);
     }
 
     public void stop() {

@@ -1,6 +1,7 @@
 package com.atakmap.android.icu.share;
 
 import com.atakmap.android.cot.detail.CotDetailHandler;
+import com.atakmap.android.icu.util.UrlRedactor;
 import com.atakmap.android.maps.MapItem;
 import com.atakmap.android.maps.MapView;
 import com.atakmap.android.maps.Marker;
@@ -60,7 +61,8 @@ public class SelfBroadcastDetailHandler extends CotDetailHandler {
 
     public void setVideo(String url, String uid, String alias,
                          String address, int port, String path, String protocol) {
-        this.url = url; this.uid = uid;
+        // Rides out on every self PLI — never let credentials go with it.
+        this.url = UrlRedactor.stripCredentials(url); this.uid = uid;
         if (alias != null) this.alias = alias;
         this.address = address; this.port = port;
         this.path = (path == null) ? "" : path;

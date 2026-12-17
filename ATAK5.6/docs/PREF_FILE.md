@@ -10,9 +10,13 @@ ATAK preference file:
 - **MDM:** push it to the device the way you push ATAK's own `.pref` files.
 
 When the import finishes, the plugin loads the new values at once. You do not need to
-restart ATAK. If a broadcast is live, the plugin restarts it with the new settings,
-the same as tapping **Save** in Settings. If the Settings page is open, it closes, so
-its old values cannot overwrite the import.
+restart ATAK. If a broadcast is live and the file changes only how it is encoded (for
+example resolution or bitrate), the plugin restarts it with the new settings, the same
+as tapping **Save** in Settings. If the file changes **where the broadcast goes or who
+can reach it** (destination, protocol, server, port, path, credentials, camera source,
+or the LAN viewer settings), the plugin **stops** the broadcast instead and tells the
+operator, who reviews the settings and starts it again. If the Settings page is open,
+it closes, so its old values cannot overwrite the import.
 
 Start from [`icu-settings-template.pref`](icu-settings-template.pref).
 
@@ -72,6 +76,23 @@ one overwrites the other's stream. This is the same rule as the QR code.
 
 ⚠️ **Never set `feed_uuid`.** The plugin makes this value itself, one for each device.
 
+The server user name and password are used only to publish. They are never put in the
+CoT on the self marker or in the TAK Server feed list. If the media server also needs a
+login to watch, give viewers separate read-only credentials to enter in their player.
+
+### LAN (the phone's own RTSP server)
+
+| Key | Type | Values | Default |
+|---|---|---|---|
+| `lan_viewer_username` | S | viewer user name; empty = no login | empty |
+| `lan_viewer_password` | S | viewer password (RTSP Digest auth) | empty |
+| `lan_allow_cellular` | B | `true` = also accept viewers over mobile data | `false` |
+
+With a viewer login set, each viewer enters it in their own video player
+(`rtsp://user:pass@<phone-ip>:8554/live`); the login is never shared in CoT. By default
+the phone refuses viewers that reach it over a mobile-data interface, because a cellular
+address can be reachable from the internet.
+
 ### VIDEO, one profile for each destination
 
 Each key below exists twice: once with `.LAN` and once with `.SERVER` at the end (for
@@ -99,6 +120,7 @@ suffix (for example `fps`), and then the default.
 | `record_fps` | I | `0` (same as the stream), `15`, `24`, `30` | `0` |
 | `fov_refresh_sec` | I | seconds, minimum 1 | `3` |
 | `fov_range_m` | I | metres, minimum 1 | `100` |
+| `record_to_gallery` | B | `true` = save recordings to `DCIM/ICU Video` (gallery); `false` = the plugin's private storage | `false` |
 
 ### DISPLAY & POWER
 
@@ -110,7 +132,12 @@ suffix (for example `fps`), and then the default.
 
 ## Security
 
-A `.pref` file stores `password`, `srt_passphrase` and credentials in
-`net_camera_url` as plain text. The Import Manager also keeps a copy of the file in
-ATAK's `config/prefs` folder. Treat the file the same as the QR code or a
+A `.pref` file stores `password`, `srt_passphrase`, `lan_viewer_password` and
+credentials in `net_camera_url` as plain text. The Import Manager also keeps a copy of
+the file in ATAK's `config/prefs` folder. Treat the file the same as the QR code or a
 data package that holds server credentials.
+
+On the device, the plugin encrypts those values with a key held in the Android Keystore
+as soon as it loads them. A preference export from ATAK therefore carries them
+encrypted, and they cannot be read on another device: provision credentials from the
+original `.pref` file, not from an export.

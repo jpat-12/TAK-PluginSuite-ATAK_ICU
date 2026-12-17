@@ -19,10 +19,11 @@ import java.util.Random;
  * sending RTP interleaved over the RTSP TCP connection. Works with generic
  * RTSP ingest.
  *
- * <p>Supports both HTTP <b>Basic</b> and <b>Digest</b> auth (MD5, with or without
- * {@code qop=auth}). Digest is what MediaMTX and most RTSP servers actually use, so it's
- * required for user/password ingest to work. Because the Digest response is computed per
- * request (method + URI), the header is (re)built on every request rather than cached.</p>
+ * <p>Authenticates with <b>Digest</b> (MD5, with or without {@code qop=auth}), which is
+ * what MediaMTX and most RTSP servers use. Because the Digest response is computed per
+ * request (method + URI), the header is (re)built on every request rather than cached.
+ * This connection is plain TCP, so a server that offers only Basic auth is refused rather
+ * than sent the password in the clear.</p>
  */
 public class RtspPusher {
 
@@ -40,7 +41,6 @@ public class RtspPusher {
     private OutputStream out;
     private int cseq = 1;
     private String session;
-    private String authHeader;              // cached Basic auth header once known to be needed
     // Digest auth challenge (parsed from the 401 WWW-Authenticate); rebuilt per request.
     private boolean digest;
     private String realm, nonce, opaque, qop;
@@ -119,15 +119,16 @@ public class RtspPusher {
         Resp announce = request("ANNOUNCE", baseUrl,
                 "Content-Type: application/sdp\r\nContent-Length: " + sdp.length() + "\r\n", sdp);
         if (announce.code == 401) {
-            // Parse the challenge and retry once. Prefer Digest (what MediaMTX & friends
-            // use); fall back to Basic. The auth header then applies to every request.
+            // Parse the Digest challenge and retry once; the header then applies to every
+            // request. Basic would put the password on this unencrypted connection in
+            // base64, so a Basic-only server is refused instead.
             if (user != null && !user.isEmpty()) {
-                if (announce.headers.toLowerCase().contains("digest")) {
-                    parseDigestChallenge(announce.headers);
-                } else {
-                    authHeader = "Authorization: Basic " + Base64.encodeToString(
-                            (user + ":" + pass).getBytes("UTF-8"), Base64.NO_WRAP) + "\r\n";
+                if (!announce.headers.toLowerCase().contains("digest")) {
+                    throw new IOException("server offers only Basic auth over an unencrypted "
+                            + "connection — refusing to send the password (enable Digest auth "
+                            + "on the server)");
                 }
+                parseDigestChallenge(announce.headers);
                 announce = request("ANNOUNCE", baseUrl,
                         "Content-Type: application/sdp\r\nContent-Length: " + sdp.length() + "\r\n", sdp);
             }
@@ -136,7 +137,7 @@ public class RtspPusher {
                         ? "server requires authentication (no username/password set)"
                         : "authentication failed — check username/password");
         }
-        Log.d(TAG, "ANNOUNCE -> " + announce.code + (digest ? " (digest)" : authHeader != null ? " (basic)" : ""));
+        Log.d(TAG, "ANNOUNCE -> " + announce.code + (digest ? " (digest)" : ""));
         if (announce.code != 200) { logFail("ANNOUNCE", announce); throw new IOException("ANNOUNCE failed: " + announce.code); }
 
         Resp setup = request("SETUP", baseUrl + "/trackID=0",
@@ -222,7 +223,7 @@ public class RtspPusher {
 
     /** True once the server challenged with 401 and we applied Basic/Digest credentials —
      *  i.e. this publish is actually authenticated (not anonymous). Drives the UI badge. */
-    public boolean usedAuth() { return digest || authHeader != null; }
+    public boolean usedAuth() { return digest; }
 
     public void close() {
         streaming = false;
@@ -363,7 +364,6 @@ public class RtspPusher {
         r.append("User-Agent: ATAK-ICU\r\n");
         if (session != null) r.append("Session: ").append(session).append("\r\n");
         if (digest) r.append(digestHeader(method, url));   // Digest is per-request (method+uri)
-        else if (authHeader != null) r.append(authHeader);
         if (extraHeaders != null) r.append(extraHeaders);
         r.append("\r\n");
         if (body != null) r.append(body);
@@ -417,7 +417,7 @@ public class RtspPusher {
         String ha2 = md5(method + ":" + uri);
         String response;
         StringBuilder h = new StringBuilder("Authorization: Digest ")
-                .append("username=\"").append(user).append("\", ")
+                .append("username=\"").append(quoted(user)).append("\", ")
                 .append("realm=\"").append(realm).append("\", ")
                 .append("nonce=\"").append(nonce).append("\", ")
                 .append("uri=\"").append(uri).append("\"");
@@ -432,6 +432,13 @@ public class RtspPusher {
         h.append(", response=\"").append(response).append("\"");
         if (opaque != null) h.append(", opaque=\"").append(opaque).append("\"");
         return h.append("\r\n").toString();
+    }
+
+    /** RFC 2616 quoted-string body: a user name may contain '"' or a backslash. The password
+     *  never appears in a header; it only feeds the hash. */
+    static String quoted(String s) {
+        if (s == null) return "";
+        return s.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
     /** Extract a quoted (or bare) parameter value from a header line. */

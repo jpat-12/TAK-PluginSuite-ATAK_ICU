@@ -77,9 +77,9 @@ public interface Transport {
     String statusLine();
 
     /**
-     * True when this transport is up and actually authenticated to the server (the server
-     * required credentials and we supplied them). Default false — on-device servers and
-     * anonymous pushes aren't authenticated. Drives the "Using Auth" badge in the pane.
+     * True when this transport is up and authenticated: a push the server required
+     * credentials for, or the on-device server with a viewer login set. Default false.
+     * Drives the "Using Auth" badge in the pane.
      */
     default boolean usingAuth() { return false; }
 

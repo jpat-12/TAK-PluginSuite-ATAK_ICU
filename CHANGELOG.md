@@ -19,6 +19,68 @@
   dark screen depends on Android letting ATAK open the camera from behind the lock
   screen, and the broadcast keeps going with the screen off only with **Keep streaming
   when screen off** on. Not yet tested on a device.
+- **Stream credentials are no longer shared.** The video link on the self marker and
+  the feed registered with the TAK Server's Video Feed Manager now carry the stream URL
+  without the server user name and password, and a network camera's own login is
+  stripped from the URL viewers receive. If your media server needs a login to watch,
+  give viewers separate read-only credentials to enter in their player.
+- **On-device (LAN) RTSP server hardened.** Requests are size- and range-checked, every
+  connection handles its own errors, and connections are capped at 16, so a malformed
+  request can no longer crash ATAK. New optional **viewer login** (RTSP Digest) on the
+  BROADCAST card when the destination is LAN; by default it stays open, as before. By
+  default the server now **refuses viewers arriving over mobile data**; Wi-Fi, Ethernet,
+  USB radios, mesh and VPN interfaces are unchanged. Turn on "Viewers over mobile data"
+  (`lan_allow_cellular`) to restore the old behaviour.
+- **A `.pref` import no longer moves a live broadcast.** If an imported file changes
+  where the broadcast goes or who can reach it, the broadcast stops and the operator is
+  told to review Settings and start again. Encoding-only changes still restart it.
+- **RTSP push never sends the password with Basic auth.** The push connection is
+  unencrypted, so a server that offers only Basic auth is refused with a clear error;
+  Digest (MediaMTX's default) works as before.
+- **Recordings are private by default.** New recordings go to the plugin's private
+  storage (`Android/data/<ATAK package>/files/ICU Video/recordings`) and are not
+  media-scanned. Set "Save recordings to → Gallery (DCIM)" (`record_to_gallery`) to keep
+  the old behaviour.
+- **Secrets are encrypted at rest.** The server password, SRT passphrase, LAN viewer
+  password and network-camera URL are stored encrypted with an Android Keystore key.
+  Values provisioned in plain text by a `.pref` file are encrypted on first load.
+- **Logs are redacted.** The field diagnostic log and logcat mask URL credentials.
+- New `.pref` keys: `lan_viewer_username`, `lan_viewer_password`, `lan_allow_cellular`,
+  `record_to_gallery` (see `docs/PREF_FILE.md`).
+- **Passwords with `#`, `@`, `:`, `/`, `?`, `%` or `+` work.** Stream and camera URLs
+  percent-encode the user name and password, and a URL typed with a raw password
+  (`rtsp://admin:p#ss@cam/stream1`) is re-encoded before it is parsed, so the host is no
+  longer lost. A scanned password keeps a literal `+` (it used to become a space). The
+  network-camera finder keeps the login encoded when it builds the camera URL, and
+  logs and shared URLs drop such a login completely. The RTSP push escapes `"` and `\`
+  in the user name it sends.
+- Unit tests for URL redaction, RTSP request parsing, Digest auth and the interface
+  policy, URL credential encoding, stream-URL/QR parsing, `.pref` settings import
+  (including the shipped template) and the transport send queue (`app/src/test`).
+
+### WinTAK-ICU
+- **"Use TLS" now applies.** With it on, RTMP is sent as RTMPS and RTSP as RTSPS. For
+  SRT and UDP, which have no TLS form, the stream is refused with a reason instead of
+  silently going out unencrypted.
+- A warning is shown while streaming when a password is sent without TLS.
+- **UDP mode uses the configured address** and refuses TAK's SA/chat multicast groups
+  (239.2.3.1, 224.10.10.1) and CoT ports (4242, 6969, 17012). It used to stream into
+  the SA group 239.2.3.1:6969 regardless of the URL. The UDP default is now
+  `udp://239.255.0.1:5004`.
+- The sensor CoT never carries credentials, even ones typed into the Stream URL box.
+- **SRT credentials reach the server.** They used to be appended as `?user=&pass=`,
+  which MediaMTX does not read for SRT. They now go into the MediaMTX stream id
+  (`streamid=publish:path:user:pass`), percent-encoded like the RTSP and RTMP forms.
+  Streaming refuses, with a reason, an SRT URL with credentials but no stream id, and an
+  SRT user name or password containing `:`.
+- The `%TEMP%` FFmpeg command file has credentials masked and is deleted when the
+  stream stops; FFmpeg error lines shown in the status are masked too.
+
+### Repo
+- `build_submission_zip.py` packs only an allowlist: git-tracked files of the tree plus
+  `app/libs/main.jar` (`--no-main-jar` to omit). It refuses to run if a tracked file
+  looks like a secret, and lists untracked files instead of sweeping them in. The
+  Gradle cache is no longer included (`--no-gradle-cache` is gone).
 
 ## 3.2.0 — 2026-11-10
 

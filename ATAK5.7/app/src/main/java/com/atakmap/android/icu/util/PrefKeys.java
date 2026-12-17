@@ -64,6 +64,16 @@ public final class PrefKeys {
     public static final String FOV_REFRESH_SEC = "fov_refresh_sec";
     public static final String FOV_RANGE_M    = "fov_range_m";
 
+    /** Save recordings to the shared gallery (DCIM) instead of private storage. */
+    public static final String RECORD_TO_GALLERY = "record_to_gallery";
+
+    // ── LAN (on-device RTSP server) ─────────────────────────────────────────────
+    /** Viewer login for the on-device RTSP server; empty = open (default). */
+    public static final String LAN_VIEWER_USERNAME = "lan_viewer_username";
+    public static final String LAN_VIEWER_PASSWORD = "lan_viewer_password";
+    /** Accept LAN-stream viewers arriving over mobile data. Default false. */
+    public static final String LAN_ALLOW_CELLULAR  = "lan_allow_cellular";
+
     // ── DISPLAY & POWER ─────────────────────────────────────────────────────────
     public static final String SHOW_STATUS_WIDGET = "show_status_widget";
     public static final String STREAM_SCREEN_OFF  = "stream_screen_off";
