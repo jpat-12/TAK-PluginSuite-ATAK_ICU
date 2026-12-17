@@ -29,6 +29,8 @@ import gov.tak.api.widgets.IMapWidget;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Part B2 — adds a dedicated <b>ICU</b> button to the operator's own self-marker radial
@@ -41,6 +43,9 @@ import java.io.IOException;
  * (not floating over it). The button geometry — {@code setOrientation} /
  * {@code setButtonSize} / {@code setLayoutWeight} — matches the sibling buttons, per the
  * SDK radialmenudemo pattern.</p>
+ *
+ * <p>ATAK's own FOV toggle and video picker are removed from this radial (see
+ * {@link RadialButtonFilter}).</p>
  */
 public final class IcuSelfMarkerMenu implements MapMenuFactory {
 
@@ -96,12 +101,35 @@ public final class IcuSelfMarkerMenu implements MapMenuFactory {
         MapMenuWidget menu = resourceFactory.create(item);
         if (menu == null) return null;
 
+        removeFovAndVideoButtons(menu);
+
         MapMenuButtonWidget icu = buildIcuButton(menu);
         if (icu != null) {
             menu.addChildWidget(icu);
             Log.d(TAG, "appended ICU button to self-marker radial");
         }
         return menu;
+    }
+
+    /**
+     * Drop ATAK's FOV toggle and video picker from the self radial. They appear because
+     * the broadcast draws a sensor FOV on the self marker; on the operator's own skittle
+     * the ICU button replaces them. See {@link RadialButtonFilter}.
+     */
+    private void removeFovAndVideoButtons(MapMenuWidget menu) {
+        try {
+            List<IMapWidget> children = new ArrayList<>(menu.getChildren());
+            for (IMapWidget child : children) {
+                if (!(child instanceof MapMenuButtonWidget)) continue;
+                List<String> desc = RadialButtonFilter.describe(child);
+                if (RadialButtonFilter.isFovOrVideo(desc)) {
+                    menu.removeChildWidget((MapMenuButtonWidget) child);
+                    Log.d(TAG, "removed self radial button " + desc);
+                }
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "could not filter self radial: " + e.getMessage());
+        }
     }
 
     private MapMenuButtonWidget buildIcuButton(MapMenuWidget menu) {

@@ -3,6 +3,22 @@
 ## 3.2.1 — 2026-12-16
 
 ### ATAK-ICU 5.6 + 5.7 + 5.8 trees
+- **ATAK's FOV and video buttons are gone from your own radial (T-561).** While you
+  broadcast, the plugin draws a sensor FOV on your self marker, and ATAK then added its
+  FOV toggle and video picker to your radial. The ICU button already covers both, so
+  the self radial now drops them. Other markers' radials are not changed. The buttons
+  are recognised by their icon and click action; if a future ATAK changes those, the
+  radial stays as ATAK built it.
+- **Double-press the power button to start or stop the broadcast (T-562).** Opt-in:
+  Settings → DISPLAY & POWER → **Power button start/stop** (or `power_double_press` in a
+  `.pref` file). One long vibration means live, two pulses mean stopped, three short
+  pulses mean it can't start (grant camera/mic access from the panel once). There is
+  no confirm dialog on this path, since the screen may be off. Turn off Android's own
+  double-press-power gesture (camera or custom app) or it will take the camera first.
+  Meant for use with ATAK on screen (off-on leaves it there). Starting from a locked,
+  dark screen depends on Android letting ATAK open the camera from behind the lock
+  screen, and the broadcast keeps going with the screen off only with **Keep streaming
+  when screen off** on. Not yet tested on a device.
 - **Stream credentials are no longer shared.** The video link on the self marker and
   the feed registered with the TAK Server's Video Feed Manager now carry the stream URL
   without the server user name and password, and a network camera's own login is

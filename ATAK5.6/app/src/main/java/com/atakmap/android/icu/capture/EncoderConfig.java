@@ -77,6 +77,13 @@ public class EncoderConfig {
     public boolean streamWithScreenOff = false;
 
     /**
+     * Double-press the power button to start/stop the broadcast, confirmed by a
+     * vibration. Opt-in (default false): it competes with Android's own power-button
+     * gestures. See ICUVideoDropDownReceiver#onPowerDoublePress.
+     */
+    public boolean powerDoublePress = false;
+
+    /**
      * Local-recording quality override — record at a different (usually higher) quality
      * than the stream, e.g. stream 720p15 over a constrained link but keep a 1080p30
      * file. 0 = record the broadcast stream as-is (no second encoder, the original
@@ -139,6 +146,7 @@ public class EncoderConfig {
         c.showStatusWidget = showStatusWidget;
         c.streamAudio     = streamAudio;
         c.streamWithScreenOff = streamWithScreenOff;
+        c.powerDoublePress = powerDoublePress;
         c.recordHeight    = recordHeight;
         c.recordFps       = recordFps;
         c.fovRefreshSec   = fovRefreshSec;

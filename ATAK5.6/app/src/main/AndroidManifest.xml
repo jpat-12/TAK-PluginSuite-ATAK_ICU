@@ -12,6 +12,8 @@
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <!-- Keep camera + RTSP server alive while the operator uses the map (Phase 2+). -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Power-button start/stop confirms with a vibration (Settings, opt-in). -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"

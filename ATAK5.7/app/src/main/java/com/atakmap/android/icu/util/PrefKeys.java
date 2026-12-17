@@ -77,6 +77,8 @@ public final class PrefKeys {
     // ── DISPLAY & POWER ─────────────────────────────────────────────────────────
     public static final String SHOW_STATUS_WIDGET = "show_status_widget";
     public static final String STREAM_SCREEN_OFF  = "stream_screen_off";
+    /** Double-press the power button to start/stop the broadcast. Opt-in. */
+    public static final String POWER_DOUBLE_PRESS = "power_double_press";
 
     private PrefKeys() {}
 

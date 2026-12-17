@@ -88,6 +88,7 @@ public final class Prefs {
 
         enc.showStatusWidget = r.getBoolean(SHOW_STATUS_WIDGET, true);
         enc.streamWithScreenOff = r.getBoolean(STREAM_SCREEN_OFF, false);
+        enc.powerDoublePress = r.getBoolean(POWER_DOUBLE_PRESS, false);
         enc.fovRefreshSec  = Math.max(1, r.getInt(FOV_REFRESH_SEC, 3));
         enc.fovRangeM      = Math.max(1, r.getInt(FOV_RANGE_M, 100));
         enc.recordHeight   = r.getInt(RECORD_HEIGHT, 0);
@@ -161,6 +162,7 @@ public final class Prefs {
                 .putString(PUSH_PROTOCOL, srv.pushProtocol.name())
                 .putBoolean(SHOW_STATUS_WIDGET, enc.showStatusWidget)
                 .putBoolean(STREAM_SCREEN_OFF, enc.streamWithScreenOff)
+                .putBoolean(POWER_DOUBLE_PRESS, enc.powerDoublePress)
                 .putInt(FOV_REFRESH_SEC, enc.fovRefreshSec)
                 .putInt(FOV_RANGE_M, enc.fovRangeM)
                 .putInt(RECORD_HEIGHT, enc.recordHeight)
@@ -207,6 +209,7 @@ public final class Prefs {
                 + "|" + srv.username + "|" + srv.password + "|" + srv.serverPort
                 + "|" + srv.srtPassphrase + "|" + srv.feedUuid + "|" + srv.pushProtocol
                 + "|" + enc.showStatusWidget + "|" + enc.streamWithScreenOff
+                + "|" + enc.powerDoublePress
                 + "|" + enc.fovRefreshSec + "|" + enc.fovRangeM
                 + "|" + enc.recordHeight + "|" + enc.recordFps + "|" + enc.networkCameraUrl
                 + "|" + enc.resolution + "|" + enc.fps + "|" + enc.bitrateKbps
