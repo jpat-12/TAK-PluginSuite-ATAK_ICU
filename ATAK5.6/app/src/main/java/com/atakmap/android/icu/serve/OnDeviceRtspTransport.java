@@ -23,6 +23,8 @@ public class OnDeviceRtspTransport implements Transport {
 
     @Override
     public void start(EncoderConfig config) throws Exception {
+        server.setViewerCredentials(config.lanViewerUser, config.lanViewerPass);
+        server.setAllowCellular(config.lanAllowCellular);
         server.start();
         started = true;
     }
@@ -80,6 +82,9 @@ public class OnDeviceRtspTransport implements Transport {
 
     @Override
     public int viewerCount() { return server.getClientCount(); }
+
+    @Override
+    public boolean usingAuth() { return started && server.requiresLogin(); }
 
     @Override
     public String statusLine() {

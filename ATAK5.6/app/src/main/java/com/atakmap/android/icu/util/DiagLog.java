@@ -42,12 +42,17 @@ public final class DiagLog {
 
     public static File file() { return file; }
 
+    // Messages are redacted first: this file sits in shared storage, and a camera or
+    // server URL in a message may carry a login.
+
     public static void d(String tag, String msg) {
+        msg = UrlRedactor.redact(msg);
         Log.d(tag, msg);
         append(tag, msg);
     }
 
     public static void w(String tag, String msg) {
+        msg = UrlRedactor.redact(msg);
         Log.w(tag, msg);
         append(tag, "WARN " + msg);
     }

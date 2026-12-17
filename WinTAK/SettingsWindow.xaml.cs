@@ -21,7 +21,7 @@ namespace ICUVideoStreamer
             "rtsp://localhost:8554/stream",  // RTSP
             "rtsps://localhost:8554/stream", // RTSPS
             "srt://localhost:9000",          // SRT
-            "udp://239.2.3.1:6969",          // UDP
+            "udp://239.255.0.1:5004",        // UDP — never TAK's SA group 239.2.3.1:6969
         };
 
         private static readonly string[] Protocols =
@@ -123,7 +123,7 @@ namespace ICUVideoStreamer
             { "rtmp://", "rtmps://", "rtsp://", "rtsps://", "srt://", "udp://" };
 
         // Default ports per protocol index — 0 means no port in URL (scheme default)
-        private static readonly int[] DefaultPorts = { 1935, 443, 8554, 8554, 9000, 6969 };
+        private static readonly int[] DefaultPorts = { 1935, 443, 8554, 8554, 9000, 5004 };
 
         private void CboProtocol_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
         {

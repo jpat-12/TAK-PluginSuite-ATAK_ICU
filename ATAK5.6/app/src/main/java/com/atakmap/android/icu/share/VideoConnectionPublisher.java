@@ -57,7 +57,7 @@ public final class VideoConnectionPublisher {
                 ConnectionEntry ce = new ConnectionEntry(
                         cfg.alias == null || cfg.alias.trim().isEmpty() ? "ATAK-ICU" : cfg.alias.trim(),
                         cfg.feedViewUrl());      // 2-arg ctor parses address/port/path/protocol;
-                                                 // feedViewUrl embeds user:pass@ + ?tcp for viewers
+                                                 // feedViewUrl adds ?tcp; it never carries credentials
                 ce.setUID(uuid);
 
                 // serialize() emits the server's <videoConnections><feed>… schema but has no

@@ -2,6 +2,7 @@ package com.atakmap.android.icu.share;
 
 import com.atakmap.android.cot.detail.CotDetailManager;
 import com.atakmap.android.icu.serve.StreamEndpoint;
+import com.atakmap.android.icu.util.UrlRedactor;
 import com.atakmap.coremap.log.Log;
 
 import java.net.URI;
@@ -64,7 +65,7 @@ public class SelfMarkerSensorController {
         videoUid = "ICU-" + UUID.randomUUID();
         applyEndpoint(ep);
         handler.setBroadcasting(true);
-        Log.d(TAG, "self marker → sensor+video: " + ep.url);
+        Log.d(TAG, "self marker → sensor+video: " + UrlRedactor.stripCredentials(ep.url));
     }
 
     public void stop() {

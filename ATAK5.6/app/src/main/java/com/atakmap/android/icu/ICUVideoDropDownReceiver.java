@@ -903,8 +903,8 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
      */
     private StreamEndpoint advertisedEndpoint() {
         if (serverConfig.pushEnabled()) {
-            // feedViewUrl embeds user:pass@ + ?tcp so a peer opening the self-marker video
-            // authenticates to the server and uses reliable RTSP-interleaved delivery.
+            // feedViewUrl adds ?tcp so a peer opening the self-marker video uses reliable
+            // RTSP-interleaved delivery. It never carries the push credentials.
             return new StreamEndpoint(serverConfig.protocolName(), serverConfig.feedViewUrl());
         }
         // A network camera on LAN is already an RTSP server on this same network —
@@ -914,8 +914,10 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
         // re-encode, which showed up in the field as stream dropouts. The phone's
         // own :8554 re-serve keeps running for the re-encoded copy (and recording/
         // preview are unaffected — they ride the phone's pull either way).
+        // The camera's own login stays on this device: viewers get the URL without it.
         if (EncoderConfig.CAMERA_ID_NETWORK.equals(config.cameraId))
-            return new StreamEndpoint("RTSP", config.networkCameraUrl);
+            return new StreamEndpoint("RTSP",
+                    com.atakmap.android.icu.util.UrlRedactor.stripCredentials(config.networkCameraUrl));
         return new StreamEndpoint("RTSP",
                 com.atakmap.android.icu.util.NetworkUtils.rtspUrl(
                         com.atakmap.android.icu.serve.RtspServer.PORT,
@@ -1008,29 +1010,26 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
     // the pane closed — the record button and its label exist from construction, and the
     // headless RECORD intent (self-marker radial) lands here too.
 
-    /** Where recordings are written: {@code <internal storage>/atak/ICU Video}, inside
-     *  ATAK's own data folder so the files are easy to find in any file browser (the
-     *  app-private external-files dir the old path used is hidden from most of them).
-     *  Falls back to the old location if the ATAK root isn't resolvable. */
+    /**
+     * Where recordings are written. By default the plugin's private storage
+     * ({@code Android/data/<atak>/files/ICU Video/recordings}): no other app can read it,
+     * the media scanner never indexes it and gallery backup never uploads it. With
+     * "Save recordings to gallery" on ({@code record_to_gallery}) they go to
+     * {@code DCIM/ICU Video} and are media-scanned, as earlier versions did.
+     */
     private java.io.File recordingsDir() {
-        // DCIM so the gallery/photo-album apps pick recordings up (paired with a
-        // media scan in stopRecording — a file written straight into DCIM isn't
-        // visible in the album until MediaStore indexes it). Own subfolder keeps
-        // them segregated as an "ICU Video" album. Diag logs stay under atak/.
-        try {
-            java.io.File dcim = android.os.Environment
-                    .getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DCIM);
-            if (dcim != null) return new java.io.File(dcim, "ICU Video");
-        } catch (Throwable t) {
-            Log.w(TAG, "DCIM unavailable: " + t.getMessage());
+        if (config.recordToGallery) {
+            try {
+                java.io.File dcim = android.os.Environment
+                        .getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DCIM);
+                if (dcim != null) return new java.io.File(dcim, "ICU Video");
+            } catch (Throwable t) {
+                Log.w(TAG, "DCIM unavailable, recording to private storage: " + t.getMessage());
+            }
         }
-        try {
-            java.io.File dir = com.atakmap.coremap.filesystem.FileSystemUtils.getItem("ICU Video");
-            if (dir != null) return dir;
-        } catch (Throwable t) {
-            Log.w(TAG, "ATAK root unavailable, using app dir: " + t.getMessage());
-        }
-        return new java.io.File(atakContext().getExternalFilesDir(null), "ATAK ICU/recordings");
+        java.io.File base = atakContext().getExternalFilesDir(null);
+        if (base == null) base = atakContext().getFilesDir();   // no external storage mounted
+        return new java.io.File(base, "ICU Video/recordings");
     }
 
     private void takeRecord() {
@@ -1131,11 +1130,11 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
         Mp4Recorder.Result r = recorder.stop();
         stopRecordTicker();
         resetRecordUi();
-        // Tell MediaStore about the finished MP4 so it appears in the photo album
-        // right away (scan even when notify is suppressed — teardown must not
-        // orphan a recording from the gallery). Failure is cosmetic: the file is
-        // on disk either way and a device rescan will find it eventually.
-        if (r != null && r.ok && r.file != null) {
+        // Gallery mode only: tell MediaStore about the finished MP4 so it appears in the
+        // album right away (scan even when notify is suppressed — teardown must not
+        // orphan a recording from the gallery). Private recordings are never scanned.
+        if (r != null && r.ok && r.file != null && config.recordToGallery
+                && isPublicMediaPath(r.file)) {
             try {
                 android.media.MediaScannerConnection.scanFile(atakContext(),
                         new String[]{ r.file.getAbsolutePath() },
@@ -1148,9 +1147,22 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
         if (r.ok) {
             Toast.makeText(atakContext(),
                     "Recording saved: " + (r.file != null ? r.file.getName() : "?")
-                            + " (" + mmss(r.durationMs) + ")", Toast.LENGTH_LONG).show();
+                            + " (" + mmss(r.durationMs) + ")"
+                            + (config.recordToGallery ? "" : " — in ICU's private storage"),
+                    Toast.LENGTH_LONG).show();
         } else {
             Toast.makeText(atakContext(), "Recording failed: " + r.error, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /** True if {@code f} lies under the shared DCIM folder (not the plugin's own storage). */
+    private static boolean isPublicMediaPath(java.io.File f) {
+        try {
+            java.io.File dcim = android.os.Environment
+                    .getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DCIM);
+            return dcim != null && f.getCanonicalPath().startsWith(dcim.getCanonicalPath());
+        } catch (Throwable t) {
+            return false;
         }
     }
 
@@ -1279,6 +1291,13 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
 
         Log.i(TAG, "ICU settings changed by a .pref import — reloading");
         DiagLog.d(TAG, "settings reloaded from .pref import");
+        // A file must not move a live broadcast somewhere else on its own. If it changed
+        // the destination, credentials, source or who may connect, stop and let the
+        // operator review the new settings and go live again themselves.
+        boolean targetChanged = !Prefs.targetSnapshot(importedSrv, importedEnc)
+                .equals(Prefs.targetSnapshot(serverConfig, config));
+        boolean wasLive = isBroadcasting();
+        if (wasLive && targetChanged) stopBroadcast();
         Prefs.load(atakContext(), serverConfig, config);
         // The settings page stages its own copy of every field; after an import that
         // copy is stale, and saving it would undo the import.
@@ -1287,7 +1306,12 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
         refreshDestBadge();
         refreshDestToggle();
         applyPreviewRotation();
-        if (isBroadcasting()) {
+        if (wasLive && targetChanged) {
+            setStatusError("Broadcast stopped: imported settings changed the destination");
+            Toast.makeText(pluginContext, "Imported ICU settings change where the broadcast "
+                    + "goes — broadcast stopped. Review Settings, then start it again.",
+                    Toast.LENGTH_LONG).show();
+        } else if (isBroadcasting()) {
             restartCapture("ICU settings imported — restarting broadcast…");
         } else {
             Toast.makeText(pluginContext, "ICU settings imported", Toast.LENGTH_SHORT).show();
@@ -1452,6 +1476,23 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
             broadcastCard.addView(srv);
             srv.setVisibility(sel[0] == 1 ? View.VISIBLE : View.GONE);
 
+            // LAN: who may pull the on-device stream. Optional viewer login (RTSP Digest;
+            // never put in CoT — viewers enter it in their own player) and whether viewers
+            // may connect over mobile data.
+            final LinearLayout lan = new LinearLayout(ctx);
+            lan.setOrientation(LinearLayout.VERTICAL);
+            final EditText lanUser = addEdit(ctx, lan, "Viewer username (optional)",
+                    config.lanViewerUser, android.text.InputType.TYPE_CLASS_TEXT);
+            final EditText lanPass = addEdit(ctx, lan, "Viewer password",
+                    config.lanViewerPass, android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD | android.text.InputType.TYPE_CLASS_TEXT);
+            final CharSequence[] cellOpts = { "No — Wi-Fi, Ethernet, mesh only", "Yes — also mobile data" };
+            final int[] cellSel = { config.lanAllowCellular ? 1 : 0 };
+            final Button cellBtn = addPicker(ctx, lan, "Viewers over mobile data", cellOpts[cellSel[0]]);
+            cellBtn.setOnClickListener(x -> picker(ctx, "Viewers over mobile data", cellOpts,
+                    i -> { cellSel[0] = i; cellBtn.setText(cellOpts[i]); }));
+            broadcastCard.addView(lan);
+            lan.setVisibility(sel[0] == 1 ? View.GONE : View.VISIBLE);
+
             // ── Card: Video ──────────────────────────────────────────────────────
             final LinearLayout videoCard = addCard(ctx, "VIDEO");
             final Button resBtn = addPicker(ctx, videoCard, ps(R.string.icu_resolution), resOpts[sel[1]]);
@@ -1535,6 +1576,13 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
             recFpsBtn.setOnClickListener(x -> picker(ctx, "Record frame rate", recFpsOpts,
                     i -> { recFpsSel[0] = i; recFpsBtn.setText(recFpsOpts[i]); }));
 
+            // Where recordings go: private plugin storage (default) or the shared gallery.
+            final CharSequence[] recDirOpts = { "Private (ICU only)", "Gallery (DCIM)" };
+            final int[] recDirSel = { config.recordToGallery ? 1 : 0 };
+            final Button recDirBtn = addPicker(ctx, videoCard, "Save recordings to", recDirOpts[recDirSel[0]]);
+            recDirBtn.setOnClickListener(x -> picker(ctx, "Save recordings to", recDirOpts,
+                    i -> { recDirSel[0] = i; recDirBtn.setText(recDirOpts[i]); }));
+
             // How often the FOV wedge is refreshed + force-sent to peers (seconds).
             final EditText fovRefresh = addEdit(ctx, videoCard, "FOV update (sec)",
                     Integer.toString(config.fovRefreshSec), android.text.InputType.TYPE_CLASS_NUMBER);
@@ -1598,6 +1646,7 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
                 if (i != sel[0]) { stashVideo.run(); sel[0] = i; bindVideo.run(); }
                 destBtn.setText(destOpts[i]);
                 srv.setVisibility(i == 1 ? View.VISIBLE : View.GONE);
+                lan.setVisibility(i == 1 ? View.GONE : View.VISIBLE);
             }));
             protoBtn.setOnClickListener(x -> picker(ctx, ps(R.string.icu_protocol), protoOpts, i -> {
                 sel[4] = i; protoBtn.setText(protoOpts[i]);
@@ -1632,6 +1681,7 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
                             // so operators don't collide on the server.
                             if (sel[0] != 1) { stashVideo.run(); sel[0] = 1; bindVideo.run(); }
                             destBtn.setText(destOpts[1]); srv.setVisibility(View.VISIBLE);
+                            lan.setVisibility(View.GONE);
                             sel[4] = p.protocol.ordinal(); protoBtn.setText(protoOpts[sel[4]]);
                             address.setText(p.host);
                             port.setText(Integer.toString(p.port));
@@ -1685,6 +1735,10 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
                 applyProfile(config, profiles[sel[0]]);
                 config.recordHeight = recResVals[recResSel[0]];
                 config.recordFps = recFpsVals[recFpsSel[0]];
+                config.recordToGallery = recDirSel[0] == 1;
+                config.lanViewerUser = str(lanUser, "");
+                config.lanViewerPass = lanPass.getText().toString();
+                config.lanAllowCellular = cellSel[0] == 1;
                 config.networkCameraUrl = str(netUrl, "rtsp://172.20.1.1:554/stream1");
                 config.fovRefreshSec = Math.max(1, intOf(fovRefresh, 3));
                 config.fovRangeM = Math.max(1, intOf(fovRange, 100));
