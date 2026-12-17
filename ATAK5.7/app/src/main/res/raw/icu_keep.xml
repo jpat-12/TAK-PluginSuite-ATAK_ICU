@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- res/xml/icu_preferences.xml is read by device management from the APK, never by the
+     plugin's own code, so resource shrinking would see it as unused. Keep it (and the
+     strings and arrays it names) if shrinkResources is ever turned on. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@xml/icu_preferences,@string/icu_prefs_*,@array/icu_prefs_*" />
