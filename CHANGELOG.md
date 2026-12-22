@@ -1,5 +1,34 @@
 # Changelog
 
+## 3.3.1 — 2026-12-22
+
+### ATAK-ICU 5.6 + 5.7 + 5.8 trees
+- The 3.2.1 and 3.3.0 lines are now one. 5.7 has both the device-management settings
+  screen (3.3.0) and everything in 3.2.1. 5.6 and 5.8 take the same version number and
+  have no other changes.
+- **5.7: device management can also set the options added in 3.2.1**: power button
+  start/stop, LAN viewer login, viewers over mobile data, and where recordings go.
+
+## 3.3.0 — 2026-12-16
+
+### ATAK-ICU 5.7 tree
+- **Device management can now see and set the plugin's settings.** The APK declares
+  every setting as a standard Android settings screen (`res/xml/icu_preferences.xml`):
+  five sections, with titles, defaults and dropdown choices. A console such as ATLAS
+  reads it from the uploaded APK and offers the admin a form; the plugin applies the
+  pushed values at once, as it does an imported `.pref` file. The plugin's own Settings
+  page is unchanged.
+- **The settings file is renamed** to `com.atakmap.android.icu.plugin_preferences`,
+  the name shape device management looks for. Existing settings move across by
+  themselves on first start. `.pref` files that use the old block name,
+  `icu_video_prefs`, still work. New files should use the new name
+  (`ATAK5.7/docs/PREF_FILE.md`, "ATLAS and other device management").
+- Fixed: an empty broadcast alias or stream path (easy to send from an admin form) no
+  longer produces a nameless broadcast and a server URL ending in `/`; it falls back
+  to the device callsign, as when the setting is absent.
+- An orientation value that is not -1, 0, 90, 180 or 270 now means Auto instead of
+  an odd angle. The camera setting also accepts `auto` for the built-in camera.
+
 ## 3.2.1 — 2026-12-16
 
 ### ATAK-ICU 5.6 + 5.7 + 5.8 trees

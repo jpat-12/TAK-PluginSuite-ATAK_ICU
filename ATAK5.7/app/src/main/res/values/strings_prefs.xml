@@ -1,0 +1,171 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Titles, summaries and choice lists for res/xml/icu_preferences.xml — the settings
+     declaration that device management (ATLAS) reads to build its admin form.
+     ⚠️ Each *_values array is what gets STORED and is paired by index with its
+     *_labels array. Never reorder one without the other. -->
+<resources>
+    <string name="icu_prefs_title" translatable="false">ATAK-ICU</string>
+
+    <!-- Sections -->
+    <string name="icu_prefs_cat_broadcast" translatable="false">BROADCAST</string>
+    <string name="icu_prefs_cat_video_lan" translatable="false">VIDEO — LAN profile</string>
+    <string name="icu_prefs_cat_video_server" translatable="false">VIDEO — Media Server profile</string>
+    <string name="icu_prefs_cat_video_shared" translatable="false">VIDEO — both destinations</string>
+    <string name="icu_prefs_cat_display" translatable="false">DISPLAY &amp; POWER</string>
+
+    <!-- BROADCAST -->
+    <string name="icu_prefs_destination">Destination</string>
+    <string name="icu_prefs_destination_sum">LAN: the device serves RTSP itself. Media Server: push to a server (MediaMTX, TAK Restreamer).</string>
+    <string name="icu_prefs_alias">Broadcast alias</string>
+    <string name="icu_prefs_alias_sum">Name viewers see. Leave empty to use the device callsign. Do not give many devices the same value.</string>
+    <string name="icu_prefs_protocol">Push protocol</string>
+    <string name="icu_prefs_protocol_sum">How the device pushes to the media server.</string>
+    <string name="icu_prefs_host">Server address</string>
+    <string name="icu_prefs_host_sum">Host name or IP of the media server. Empty = no server.</string>
+    <string name="icu_prefs_port">Server port</string>
+    <string name="icu_prefs_port_sum">RTSP 8554, RTMP 1935, SRT 8890 by default.</string>
+    <string name="icu_prefs_path">Stream path</string>
+    <string name="icu_prefs_path_sum">Server stream path. Leave empty to use the device callsign. Do not give many devices the same value.</string>
+    <string name="icu_prefs_username">Server username</string>
+    <string name="icu_prefs_password">Server password</string>
+    <string name="icu_prefs_srt_passphrase">SRT passphrase</string>
+    <string name="icu_prefs_lan_user">LAN viewer username</string>
+    <string name="icu_prefs_lan_user_sum">Login viewers must enter to watch the on-device LAN stream. Empty = open.</string>
+    <string name="icu_prefs_lan_pass">LAN viewer password</string>
+    <string name="icu_prefs_lan_cellular">Allow LAN viewers over mobile data</string>
+
+    <!-- VIDEO (per destination) -->
+    <string name="icu_prefs_resolution">Resolution</string>
+    <string name="icu_prefs_fps">Frame rate</string>
+    <string name="icu_prefs_bitrate">Bitrate (kbps)</string>
+    <string name="icu_prefs_rotation">Orientation</string>
+    <string name="icu_prefs_camera">Camera source</string>
+    <string name="icu_prefs_camera_sum">Built-in uses the front/back choice below. USB: a UVC camera. Network: the RTSP camera URL.</string>
+    <string name="icu_prefs_front">Use front camera</string>
+    <string name="icu_prefs_keyframe">Keyframe interval</string>
+    <string name="icu_prefs_audio">Stream microphone audio</string>
+
+    <!-- VIDEO (shared) -->
+    <string name="icu_prefs_net_url">Network camera URL</string>
+    <string name="icu_prefs_net_url_sum">RTSP URL of the network camera, e.g. rtsp://user:pass@192.168.1.10:554/stream1. H.264 only.</string>
+    <string name="icu_prefs_record_res">Record resolution</string>
+    <string name="icu_prefs_record_fps">Record frame rate</string>
+    <string name="icu_prefs_record_gallery">Save recordings to the gallery (DCIM)</string>
+    <string name="icu_prefs_fov_refresh">FOV update (seconds)</string>
+    <string name="icu_prefs_fov_range">FOV range (metres)</string>
+
+    <!-- DISPLAY & POWER -->
+    <string name="icu_prefs_status_badge">Show status badge on the map</string>
+    <string name="icu_prefs_screen_off">Keep streaming when the screen is off</string>
+    <string name="icu_prefs_power">Power button start/stop</string>
+    <string name="icu_prefs_power_sum">Double-press the power button to start or stop the broadcast.</string>
+
+    <!-- Choice lists: *_labels shown, *_values stored -->
+    <string-array name="icu_prefs_destination_labels">
+        <item>Local network (LAN)</item>
+        <item>Media Server</item>
+    </string-array>
+    <string-array name="icu_prefs_destination_values" translatable="false">
+        <item>LAN</item>
+        <item>SERVER</item>
+    </string-array>
+
+    <string-array name="icu_prefs_protocol_labels" translatable="false">
+        <item>RTSP</item>
+        <item>RTMP</item>
+        <item>SRT</item>
+    </string-array>
+    <string-array name="icu_prefs_protocol_values" translatable="false">
+        <item>RTSP</item>
+        <item>RTMP</item>
+        <item>SRT</item>
+    </string-array>
+
+    <string-array name="icu_prefs_resolution_labels" translatable="false">
+        <item>480p</item>
+        <item>720p</item>
+        <item>1080p</item>
+    </string-array>
+    <string-array name="icu_prefs_resolution_values" translatable="false">
+        <item>P480</item>
+        <item>P720</item>
+        <item>P1080</item>
+    </string-array>
+
+    <string-array name="icu_prefs_fps_labels">
+        <item>15 fps</item>
+        <item>24 fps</item>
+        <item>30 fps</item>
+    </string-array>
+    <string-array name="icu_prefs_fps_values" translatable="false">
+        <item>15</item>
+        <item>24</item>
+        <item>30</item>
+    </string-array>
+
+    <!-- A string, not a literal: aapt compiles defaultValue="-1" to an integer, which
+         ATLAS reads back unsigned (4294967295). -->
+    <string name="icu_prefs_rotation_default" translatable="false">-1</string>
+    <string-array name="icu_prefs_rotation_labels">
+        <item>Auto — match ATAK</item>
+        <item>Portrait</item>
+        <item>Landscape</item>
+        <item>Reverse portrait</item>
+        <item>Reverse landscape</item>
+    </string-array>
+    <string-array name="icu_prefs_rotation_values" translatable="false">
+        <item>-1</item>
+        <item>0</item>
+        <item>270</item>
+        <item>180</item>
+        <item>90</item>
+    </string-array>
+
+    <string-array name="icu_prefs_camera_labels">
+        <item>Built-in camera</item>
+        <item>USB camera</item>
+        <item>Network camera (RTSP)</item>
+    </string-array>
+    <string-array name="icu_prefs_camera_values" translatable="false">
+        <item>auto</item>
+        <item>usb</item>
+        <item>network</item>
+    </string-array>
+
+    <string-array name="icu_prefs_keyframe_labels">
+        <item>1 s (browser-friendly)</item>
+        <item>2 s</item>
+        <item>4 s</item>
+    </string-array>
+    <string-array name="icu_prefs_keyframe_values" translatable="false">
+        <item>1</item>
+        <item>2</item>
+        <item>4</item>
+    </string-array>
+
+    <string-array name="icu_prefs_record_res_labels">
+        <item>Same as stream</item>
+        <item>480p</item>
+        <item>720p</item>
+        <item>1080p</item>
+    </string-array>
+    <string-array name="icu_prefs_record_res_values" translatable="false">
+        <item>0</item>
+        <item>480</item>
+        <item>720</item>
+        <item>1080</item>
+    </string-array>
+
+    <string-array name="icu_prefs_record_fps_labels">
+        <item>Same as stream</item>
+        <item>15 fps</item>
+        <item>24 fps</item>
+        <item>30 fps</item>
+    </string-array>
+    <string-array name="icu_prefs_record_fps_values" translatable="false">
+        <item>0</item>
+        <item>15</item>
+        <item>24</item>
+        <item>30</item>
+    </string-array>
+</resources>

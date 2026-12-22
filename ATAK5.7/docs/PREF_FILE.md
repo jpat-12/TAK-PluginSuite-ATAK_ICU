@@ -25,15 +25,18 @@ Start from [`icu-settings-template.pref`](icu-settings-template.pref).
 ```xml
 <?xml version='1.0' standalone='yes'?>
 <preferences>
-  <preference version="1" name="icu_video_prefs">
+  <preference version="1" name="com.atakmap.android.icu.plugin_preferences">
     <entry key="server_host" class="class java.lang.String">10.0.0.5</entry>
     <entry key="server_port" class="class java.lang.Integer">8554</entry>
   </preference>
 </preferences>
 ```
 
-- The block name **must** be `icu_video_prefs`. ATAK writes each block into its own
-  settings file of that name, and the plugin reads its settings from there.
+- The block name **must** be `com.atakmap.android.icu.plugin_preferences`. ATAK writes
+  each block into its own settings file of that name, and the plugin reads its settings
+  from there.
+- The name before 3.3.0, `icu_video_prefs`, **still works**. The plugin moves any value
+  written under that name into the current file. Use the new name in new files.
 - The file can also hold ATAK's own blocks (for example `com.atakmap.app_preferences`
   or `cot_streams`), so one file can set up ATAK and ICU together.
 - **Every entry is optional.** A key that the file leaves out keeps its value on the
@@ -67,8 +70,8 @@ Type: **S** = `class java.lang.String`, **I** = `class java.lang.Integer`,
 | `username` | S | server user name | empty |
 | `password` | S | server password | empty |
 | `srt_passphrase` | S | SRT passphrase | empty |
-| `alias` | S | name that viewers see | device callsign |
-| `stream_path` | S | server stream path | device callsign (URL-safe) |
+| `alias` | S | name that viewers see. Empty = device callsign | device callsign |
+| `stream_path` | S | server stream path. Empty = device callsign | device callsign (URL-safe) |
 
 ⚠️ **Do not put `alias` or `stream_path` in a file for many devices.** If you leave
 them out, each device uses its own callsign. If two devices use the same path, each
@@ -107,7 +110,7 @@ suffix (for example `fps`), and then the default.
 | `bitrate.<DEST>` | I | kbps | `2500` |
 | `rotation.<DEST>` | I | `-1` Auto (match ATAK), `0` Portrait, `270` Landscape, `180` Reverse Portrait, `90` Reverse Landscape | `-1` |
 | `front_camera.<DEST>` | B | `true` = front camera, `false` = rear camera | `false` |
-| `camera_id.<DEST>` | S | empty = built-in camera, chosen by `front_camera`; `usb` = USB/UVC camera; `network` = network camera (`net_camera_url`). A Camera2 id is specific to one device model. | empty |
+| `camera_id.<DEST>` | S | `auto` (or empty) = built-in camera, chosen by `front_camera`; `usb` = USB/UVC camera; `network` = network camera (`net_camera_url`). A Camera2 id is specific to one device model. | `auto` |
 | `keyframe_sec.<DEST>` | I | `1`, `2`, `4` | `2` |
 | `stream_audio.<DEST>` | B | `true` = send microphone audio | `true` |
 
@@ -129,6 +132,32 @@ suffix (for example `fps`), and then the default.
 | `show_status_widget` | B | `true` = show the live-status badge on the map | `true` |
 | `stream_screen_off` | B | `true` = keep streaming when the screen is off | `false` |
 | `power_double_press` | B | `true` = double-press the power button to start/stop the broadcast (vibrates) | `false` |
+
+## ATLAS and other device management
+
+From 3.3.0 the plugin **declares** its settings, so a device-management console can
+offer them to an admin without anyone writing a `.pref` file by hand. The declaration
+is a standard Android settings screen, `res/xml/icu_preferences.xml`, inside the APK.
+The plugin never shows that screen; its own Settings page is unchanged.
+
+- **ATLAS** reads the declaration from the uploaded APK, shows the five sections
+  (BROADCAST, VIDEO — LAN profile, VIDEO — Media Server profile, VIDEO — both
+  destinations, DISPLAY & POWER), and pushes the admin's values to ATAK. The plugin
+  applies them at once, the same as an imported `.pref` file.
+- ATLAS finds the plugin's settings file because its name is shaped like
+  `a.b.c_preferences`. That is why the name changed in 3.3.0. ⚠️ Do not rename it
+  again: a name that does not match makes ATLAS write into ATAK's own settings, which
+  the plugin never reads.
+- The declaration gives each setting a type. Fixed choices (frame rate, orientation,
+  keyframe interval, record resolution and frame rate) are dropdowns, so ATLAS writes
+  them as text, for example `"30"`. The plugin converts them, as described under
+  *File format*.
+- Leave **alias** and **stream path** empty in a policy for many devices. Each device
+  then uses its own callsign.
+- `feed_uuid` is not declared. The plugin keeps it to itself.
+
+If you add a setting to the plugin, add it to `PrefKeys`, `Prefs`,
+`res/xml/icu_preferences.xml` and this document, with the same default in each.
 
 ## Security
 

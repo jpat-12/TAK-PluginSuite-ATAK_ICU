@@ -68,9 +68,12 @@ public final class Prefs {
 
         srv.destination = r.getEnum(DESTINATION, MediaServerConfig.Destination.class,
                 MediaServerConfig.Destination.SERVER);
-        srv.alias      = r.getString(ALIAS, defAlias);
+        // An empty alias or path means "not set" — what an admin form (ATLAS) sends for
+        // a field left blank. Taken literally it would broadcast with no name and a
+        // server URL ending in "/", so it falls back to the callsign default instead.
+        srv.alias      = nz(r.getString(ALIAS, defAlias), defAlias);
         srv.host       = r.getString(SERVER_HOST, "").trim();
-        srv.streamPath = r.getString(STREAM_PATH, defPath);
+        srv.streamPath = nz(r.getString(STREAM_PATH, defPath), defPath);
         // Migrate the old shared defaults to the callsign so existing testers stop
         // colliding; custom values are left untouched.
         if (callsign != null) {
@@ -138,9 +141,12 @@ public final class Prefs {
         enc.bitrateKbps     = r.getInt(profile(BITRATE, d), r.getInt(BITRATE, 2500));
         enc.useFrontCamera  = r.getBoolean(profile(FRONT_CAMERA, d), r.getBoolean(FRONT_CAMERA, false));
         enc.cameraId        = r.getString(profile(CAMERA_ID, d), r.getString(CAMERA_ID, ""));
+        // "auto" is the settings declaration's name for "built-in camera, chosen by
+        // front_camera" — a dropdown value can't usefully be empty. Internally that's "".
+        if (CAMERA_AUTO.equalsIgnoreCase(enc.cameraId.trim())) enc.cameraId = "";
         // Fresh installs default to Auto (-1, follow ATAK's orientation); an existing
         // save keeps whatever manual rotation was already chosen.
-        enc.rotationDegrees = r.getInt(profile(ROTATION, d), r.getInt(ROTATION, -1));
+        enc.rotationDegrees = validRotation(r.getInt(profile(ROTATION, d), r.getInt(ROTATION, -1)));
         enc.gopSeconds      = r.getInt(profile(KEYFRAME_SEC, d), r.getInt(KEYFRAME_SEC, 2));
         enc.streamAudio     = r.getBoolean(profile(STREAM_AUDIO, d), r.getBoolean(STREAM_AUDIO, true));
     }
@@ -231,6 +237,12 @@ public final class Prefs {
                 + "|" + enc.lanViewerUser + "|" + enc.lanViewerPass + "|" + enc.lanAllowCellular;
     }
 
+    /** -1 (Auto) or a right angle; anything else (a typo in a {@code .pref}, or -1 read
+     *  back unsigned as 4294967295 by a tool) means Auto. */
+    static int validRotation(int deg) {
+        return (deg == 0 || deg == 90 || deg == 180 || deg == 270) ? deg : -1;
+    }
+
     /** {@code P720}, {@code 720p} and {@code 720} all mean 720p; unknown → 720p. */
     static EncoderConfig.Resolution parseResolution(String v) {
         String s = v == null ? "" : v.trim().toUpperCase(Locale.US);
@@ -241,8 +253,13 @@ public final class Prefs {
         return EncoderConfig.Resolution.P720;
     }
 
+    /** The current store, after pulling in anything left in (or imported into) the
+     *  pre-3.3.0 one — see {@link PrefStoreMigrator}. */
     private static SharedPreferences prefs(Context ctx) {
-        return ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE);
+        SharedPreferences current = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE);
+        PrefStoreMigrator.absorb(
+                ctx.getSharedPreferences(LEGACY_FILE, Context.MODE_PRIVATE), current);
+        return current;
     }
 
     private static PrefReader reader(Context ctx) { return new PrefReader(prefs(ctx)); }
