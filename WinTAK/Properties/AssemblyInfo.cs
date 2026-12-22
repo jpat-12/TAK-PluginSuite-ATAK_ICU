@@ -11,10 +11,9 @@ using System.Windows;
 [assembly: AssemblyTrademark("")]
 [assembly: ComVisible(false)]
 [assembly: ThemeInfo(ResourceDictionaryLocation.None, ResourceDictionaryLocation.SourceAssembly)]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.0.1.0")]
+[assembly: AssemblyFileVersion("1.0.1.0")]
 
-// WinTAK plugin identity — TakSdkVersion must match installed WinTAK version
-[assembly: WinTak.Framework.TakSdkVersion("5.6.0.151")]
+// WinTAK plugin identity. The build adds TakSdkVersion from the WinTakSdkVersion property.
 [assembly: WinTak.Framework.PluginName("WinTAK-ICU")]
 [assembly: WinTak.Framework.PluginDescription("FFmpeg-based video streaming with CoT SA and TAK Server integration.")]
