@@ -2,7 +2,7 @@ package com.atakmap.android.icu.serve;
 
 import com.atakmap.android.icu.capture.EncoderConfig;
 import com.atakmap.android.icu.serve.rtsp.RtspPusher;
-import com.atakmap.coremap.log.Log;
+import com.atakmap.android.icu.util.Log;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -234,6 +234,8 @@ public class RtspPushTransport implements Transport {
     }
 
     @Override public boolean isConnecting() { return !up && connecting.get(); }
+
+    @Override public boolean isUp() { return up; }
 
     @Override
     public String failureReason() { return failReason; }

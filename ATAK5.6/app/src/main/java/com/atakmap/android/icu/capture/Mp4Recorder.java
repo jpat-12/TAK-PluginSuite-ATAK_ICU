@@ -4,7 +4,7 @@ import android.media.MediaCodec;
 import android.media.MediaFormat;
 import android.media.MediaMuxer;
 
-import com.atakmap.coremap.log.Log;
+import com.atakmap.android.icu.util.Log;
 
 import java.io.File;
 import java.io.IOException;

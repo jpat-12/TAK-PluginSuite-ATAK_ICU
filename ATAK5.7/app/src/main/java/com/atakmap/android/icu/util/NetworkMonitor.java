@@ -9,7 +9,6 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 
-import com.atakmap.coremap.log.Log;
 
 /**
  * Watches the device's default network and reports when it actually moves — Wi-Fi to LTE,

@@ -16,7 +16,7 @@ import android.util.Range;
 import android.view.Surface;
 
 
-import com.atakmap.coremap.log.Log;
+import com.atakmap.android.icu.util.Log;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayList;

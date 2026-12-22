@@ -6,7 +6,6 @@ import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
 
-import com.atakmap.coremap.log.Log;
 
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;

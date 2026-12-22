@@ -67,6 +67,10 @@ public interface Transport {
      */
     default boolean isConnecting() { return false; }
 
+    /** True once encoded video given to this transport can reach a viewer or server. A
+     *  push is not up until the server has accepted it; an on-device server always is. */
+    default boolean isUp() { return true; }
+
     /** URL(s) viewers can use for this transport. May be empty until started. */
     List<StreamEndpoint> endpoints();
 

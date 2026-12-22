@@ -2,7 +2,7 @@ package com.atakmap.android.icu.serve;
 
 import com.atakmap.android.icu.capture.CapturePipeline;
 import com.atakmap.android.icu.capture.EncoderConfig;
-import com.atakmap.coremap.log.Log;
+import com.atakmap.android.icu.util.Log;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -76,6 +76,12 @@ public class TransportManager implements CapturePipeline.Sink {
     public boolean reconnecting() {
         for (Transport t : transports) if (t.isConnecting()) return true;
         return false;
+    }
+
+    /** True when there is a transport and every one can carry video right now. */
+    public boolean delivering() {
+        for (Transport t : transports) if (!t.isUp()) return false;
+        return !transports.isEmpty();
     }
 
     // ── CapturePipeline.Sink ────────────────────────────────────────────────────

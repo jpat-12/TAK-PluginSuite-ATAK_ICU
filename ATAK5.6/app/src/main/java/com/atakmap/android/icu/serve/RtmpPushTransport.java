@@ -2,7 +2,7 @@ package com.atakmap.android.icu.serve;
 
 import com.atakmap.android.icu.capture.EncoderConfig;
 import com.atakmap.android.icu.serve.rtmp.RtmpPublisher;
-import com.atakmap.coremap.log.Log;
+import com.atakmap.android.icu.util.Log;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -226,6 +226,8 @@ public class RtmpPushTransport implements Transport {
     @Override public int viewerCount() { return -1; } // server-side; unknown from here
 
     @Override public boolean isConnecting() { return !up && connecting.get(); }
+
+    @Override public boolean isUp() { return up; }
 
     @Override public String failureReason() { return failReason; }
 

@@ -1,5 +1,29 @@
 # Changelog
 
+## 3.3.2 — 2026-12-22
+
+### ATAK-ICU 5.6 + 5.7 + 5.8 trees
+- **Power-button streaming is rebuilt to work with the screen off or the phone locked.**
+  Android gives ATAK no camera in that state, so the double press is now handled by a
+  small service in the plugin's own app. Turning on **Power button start/stop** opens an
+  arm screen; press **Arm** once and allow the camera. It uses only standard Android, no
+  maker's own features.
+- An "ICU is armed" notification stays up while it waits, with **Disarm** or **Stop
+  streaming** on it. The camera stays closed until a double press.
+- One long vibration now means video is really leaving the phone, not only that a start
+  was tried. Two mean stopped, three short mean it could not start.
+- While it streams, ATAK shows the feed on your self marker, the status badge and the
+  server's feed list, as for a panel broadcast.
+- Only the ATAK app that was approved can send it settings, checked by package name and
+  signature. If the destination changes during a stream, the stream stops.
+- **Limits.** Arm again after every reboot (a notification reminds you; opening ATAK also
+  does it). It cannot work with the phone fully powered off or before the first unlock
+  after a reboot. USB cameras fall back to the phone's own camera. Power-button streams
+  carry no KLV telemetry and cannot be recorded in the panel. Turn off the phone's own
+  double-press-power shortcut.
+- **Not yet tested on a phone.** Whether every phone opens the camera for the first time
+  with the screen dark is still to be proven.
+
 ## 3.3.1 — 2026-12-22
 
 ### ATAK-ICU 5.6 + 5.7 + 5.8 trees
