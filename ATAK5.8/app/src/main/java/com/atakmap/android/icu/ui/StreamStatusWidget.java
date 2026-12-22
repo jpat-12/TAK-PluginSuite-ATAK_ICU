@@ -155,8 +155,8 @@ public class StreamStatusWidget implements AtakMapView.OnMapViewResizedListener 
         iconWidget.setMarkerHitBounds(-hitPad, -hitPad,
                 Math.round(iconPx) + hitPad, Math.round(iconPx + labelReservePx) + hitPad);
 
-        dotGreen = buildDotIcon(pluginContext, 0xFF2ECC71, "icu_status_dot_green.png");
-        dotRed   = buildDotIcon(pluginContext, 0xFFE74C3C, "icu_status_dot_red.png");
+        dotGreen = buildDotIcon(0xFF2ECC71, "icu_status_dot_green.png");
+        dotRed   = buildDotIcon(0xFFE74C3C, "icu_status_dot_red.png");
         dotWidget.setIcon(dotRed);
         // The dot and label sit above the icon in the widget stack; if they're touchable
         // they swallow taps on the icon's corner/label area without doing anything.
@@ -330,7 +330,7 @@ public class StreamStatusWidget implements AtakMapView.OnMapViewResizedListener 
     }
 
     /** Draws a small filled+outlined circle once and caches it as a PNG (file:// Icon URI). */
-    private Icon buildDotIcon(Context pluginContext, int argbColor, String cacheFileName) {
+    private Icon buildDotIcon(int argbColor, String cacheFileName) {
         int size = Math.round(dotPx);
         Bitmap bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bmp);
@@ -349,7 +349,8 @@ public class StreamStatusWidget implements AtakMapView.OnMapViewResizedListener 
         stroke.setStrokeWidth(density);
         canvas.drawCircle(cx, cy, radius, stroke);
 
-        File out = new File(pluginContext.getCacheDir(), cacheFileName);
+        // ATAK's cache folder: this runs in ATAK's process, which can't write to the plugin's.
+        File out = new File(mapView.getContext().getCacheDir(), cacheFileName);
         try (FileOutputStream os = new FileOutputStream(out)) {
             bmp.compress(Bitmap.CompressFormat.PNG, 100, os);
         } catch (Exception e) {

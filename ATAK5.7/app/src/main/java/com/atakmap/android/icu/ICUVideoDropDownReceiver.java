@@ -30,6 +30,7 @@ import com.atakmap.android.dropdown.DropDown.OnStateListener;
 import com.atakmap.android.dropdown.DropDownReceiver;
 import com.atakmap.android.icu.capture.CameraSource;
 import com.atakmap.android.icu.armed.ArmedLink;
+import com.atakmap.android.icu.armed.ScreenOffPolicy;
 import com.atakmap.android.icu.capture.CapturePipeline;
 import com.atakmap.android.icu.capture.EncoderConfig;
 import com.atakmap.android.icu.capture.Mp4Recorder;
@@ -193,6 +194,8 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
         refreshDestToggle();
         statusWidget.setEnabled(config.showStatusWidget);
         applyPowerDoublePress(false);
+        atakContext().registerReceiver(screenOff,       // system-only broadcast: no export flag
+                new android.content.IntentFilter(Intent.ACTION_SCREEN_OFF));
         sensor.clearStaleFov();   // clear any FOV a prior build left stuck on the self marker
 
         // Settings page (pushed overlay with its own back button).
@@ -609,10 +612,10 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
                     previewHint.setVisibility(View.GONE);
                     showCameraView(true);
                     refreshPreviewButton();
-                    // Keep the screen awake while streaming unless the user opted to allow
-                    // it to sleep; when allowed, hold a partial wake lock so the CPU (and
-                    // thus capture/encode/network) keeps running with the screen off.
-                    root.setKeepScreenOn(!config.streamWithScreenOff);
+                    // Keep the screen awake while streaming unless the user allowed it to
+                    // sleep and something can carry on then. USB and network cameras only
+                    // need the wake lock; the phone's camera goes to the armed service.
+                    refreshKeepScreenOn();
                     if (config.streamWithScreenOff) acquireWakeLock();
                     // Put the FOV + playable feed on the operator's own self marker →
                     // renders locally and rides out on the user's own PLI (native sensor +
@@ -653,7 +656,9 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
                     releaseWakeLock();
                     statusWidget.setStreaming(false);
                     resetIdleUi();
-                    setStatus("Failed: " + message);
+                    if (usesPhoneCamera() && !screenIsOn())
+                        setStatusError("Stopped: the screen went off");   // one short line fits
+                    else setStatus("Failed: " + message);
                 });
             }
             @Override public void onFrame(int totalNalUnits) {
@@ -864,6 +869,35 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
         wakeLock = null;
     }
 
+    // ── Screen off during a broadcast ────────────────────────────────────────────
+
+    private final android.content.BroadcastReceiver screenOff = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            if (!isBroadcasting() || !ScreenOffPolicy.handOver(config.streamWithScreenOff,
+                    usesPhoneCamera(), armed.status().armed)) return;
+            DiagLog.d(TAG, "screen off, handing the stream to the armed service");
+            applyPowerDoublePress(false);   // it must stream with the settings used here
+            stopBroadcast();                // frees the camera and the port first
+            armed.startStream();
+        }
+    };
+
+    private boolean usesPhoneCamera() {
+        return !EncoderConfig.CAMERA_ID_USB.equals(config.cameraId)
+                && !EncoderConfig.CAMERA_ID_NETWORK.equals(config.cameraId);
+    }
+
+    private boolean screenIsOn() {
+        android.os.PowerManager pm =
+                (android.os.PowerManager) atakContext().getSystemService(Context.POWER_SERVICE);
+        return pm == null || pm.isInteractive();
+    }
+
+    private void refreshKeepScreenOn() {
+        root.setKeepScreenOn(ScreenOffPolicy.keepScreenOn(config.streamWithScreenOff,
+                usesPhoneCamera(), armed.status().armed));
+    }
+
     // ── Power button double-press (opt-in) ───────────────────────────────────────
     // Android gives ATAK no camera while the screen is off, so the button is handled by
     // armed.ArmedCaptureService in the plugin's own app. ATAK sends it the settings, and
@@ -887,6 +921,7 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
         @Override public void onArmedStatus(ArmedLink.Status s) {
             if (s.busy) stopPreview();               // the service needs the camera
             if (s.live) listArmedStream(); else unlistArmedStream();
+            if (isBroadcasting()) refreshKeepScreenOn();
             if (pipeline.isRunning()) return;        // the panel is showing its own camera
             if (s.busy) {
                 broadcastButton.setImageResource(R.drawable.ic_stop);
@@ -1692,7 +1727,7 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
             final CharSequence[] widgetOpts = { "On", "Off" };
             final int[] widgetSel = { config.showStatusWidget ? 0 : 1 };
             final Button widgetBtn = addPicker(ctx, dispCard, "Status badge", widgetOpts[widgetSel[0]]);
-            final CharSequence[] screenOpts = { "No — keep screen on", "Yes — allow screen off" };
+            final CharSequence[] screenOpts = { "No — keep screen on", "Yes — needs Power button start/stop armed" };
             final int[] screenSel = { config.streamWithScreenOff ? 1 : 0 };
             final Button screenBtn = addPicker(ctx, dispCard, "Keep streaming when screen off",
                     screenOpts[screenSel[0]]);
@@ -1854,7 +1889,7 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
                         profiles[1 - sel[0]]);
                 statusWidget.setEnabled(config.showStatusWidget);
                 applyPowerDoublePress(true);
-                if (isBroadcasting()) root.setKeepScreenOn(!config.streamWithScreenOff);
+                if (isBroadcasting()) refreshKeepScreenOn();
                 refreshDestBadge();
                 refreshDestToggle();
                 applyPreviewRotation();
@@ -2194,6 +2229,8 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
     @Override
     protected void disposeImpl() {
         prefImport.unregister();
+        try { atakContext().unregisterReceiver(screenOff); }
+        catch (IllegalArgumentException ignored) { }   // never registered
         unlistArmedStream();
         armed.dispose();
         getMapView().removeOnMapViewResizedListener(orientationWatcher);
