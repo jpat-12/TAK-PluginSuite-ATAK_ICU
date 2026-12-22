@@ -43,7 +43,7 @@ public final class Prefs {
 
     /** Keys whose values are secrets, or may embed one (a camera URL with a login). */
     static final String[] SECRET_KEYS = {
-            PASSWORD, SRT_PASSPHRASE, NET_CAMERA_URL, LAN_VIEWER_PASSWORD
+            PASSWORD, SRT_PASSPHRASE, NET_CAMERA_URL, LAN_VIEWER_PASS
     };
 
     private Prefs() {}
@@ -100,7 +100,7 @@ public final class Prefs {
                 r.getString(NET_CAMERA_URL, DEFAULT_NET_CAMERA_URL)).trim();
         enc.recordToGallery = r.getBoolean(RECORD_TO_GALLERY, false);
         enc.lanViewerUser  = r.getString(LAN_VIEWER_USERNAME, "").trim();
-        enc.lanViewerPass  = SecretStore.decrypt(r.getString(LAN_VIEWER_PASSWORD, ""));
+        enc.lanViewerPass  = SecretStore.decrypt(r.getString(LAN_VIEWER_PASS, ""));
         enc.lanAllowCellular = r.getBoolean(LAN_ALLOW_CELLULAR, false);
 
         loadProfileInto(r, srv.destination, enc);
@@ -177,7 +177,7 @@ public final class Prefs {
                         enc.networkCameraUrl == null ? "" : enc.networkCameraUrl.trim()))
                 .putBoolean(RECORD_TO_GALLERY, enc.recordToGallery)
                 .putString(LAN_VIEWER_USERNAME, enc.lanViewerUser == null ? "" : enc.lanViewerUser.trim())
-                .putString(LAN_VIEWER_PASSWORD, SecretStore.encrypt(enc.lanViewerPass))
+                .putString(LAN_VIEWER_PASS, SecretStore.encrypt(enc.lanViewerPass))
                 .putBoolean(LAN_ALLOW_CELLULAR, enc.lanAllowCellular);
         putProfile(e, srv.destination, enc);
         e.commit();

@@ -89,7 +89,7 @@ public final class PrefKeys {
     // ── LAN (on-device RTSP server) ─────────────────────────────────────────────
     /** Viewer login for the on-device RTSP server; empty = open (default). */
     public static final String LAN_VIEWER_USERNAME = "lan_viewer_username";
-    public static final String LAN_VIEWER_PASSWORD = "lan_viewer_password";
+    public static final String LAN_VIEWER_PASS = "lan_viewer_password";
     /** Accept LAN-stream viewers arriving over mobile data. Default false. */
     public static final String LAN_ALLOW_CELLULAR  = "lan_allow_cellular";
 
