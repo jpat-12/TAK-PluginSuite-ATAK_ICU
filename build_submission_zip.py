@@ -135,7 +135,7 @@ def add(zf: zipfile.ZipFile, path: Path, arcname: str, is_dir: bool) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("tree", help="ATAK5.6, ATAK5.7 or ATAK5.8")
+    ap.add_argument("tree", help="ATAK5.6, ATAK5.7, ATAK5.8 or ATAK5.9")
     ap.add_argument("--no-main-jar", action="store_true",
                     help=f"leave out {MAIN_JAR} (the accepted 2.5.0 zip included it)")
     ap.add_argument("-o", "--output", help="override the output filename")

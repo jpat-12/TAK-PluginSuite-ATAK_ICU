@@ -58,7 +58,7 @@ public class UrlRedactorTest {
 
     @Test public void redactsFreeText() {
         assertEquals("DESCRIBE rtsp://***@cam.local:554/s -> 401",
-                UrlRedactor.redact("DESCRIBE rtsp://admin:hunter2@cam.local:554/s -> 401"));
+                UrlRedactor.redact("DESCRIBE rtsp://admin:fake1@cam.local:554/s -> 401"));
         assertEquals("push rtmp://h/app?user=*** &pass=***",
                 UrlRedactor.redact("push rtmp://h/app?user=u1 &pass=p1"));
         assertEquals("streamid=publish:cam:***",
@@ -71,7 +71,7 @@ public class UrlRedactorTest {
                 UrlRedactor.stripCredentials("rtsp://admin:p#ss@cam.local:554/stream1"));
         assertEquals("rtsp://cam.local/stream1?tcp",
                 UrlRedactor.stripCredentials("rtsp://admin:a/b?c@cam.local/stream1?tcp"));
-        assertEquals("rtsp://cam.local/s", UrlRedactor.stripCredentials("rtsp://u:p%23ss@cam.local/s"));
+        assertEquals("rtsp://cam.local/s", UrlRedactor.stripCredentials("rtsp://u:p%23s@cam.local/s"));
     }
 
     @Test public void redactsRawReservedCharactersInFreeText() {

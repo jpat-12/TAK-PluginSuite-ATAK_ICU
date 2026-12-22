@@ -14,10 +14,10 @@ encoding, and CoT — there's no common runtime to share code through. Rather th
 force a lowest-common-denominator abstraction, each subproject is built the way its
 platform actually wants it built:
 
-- **`ATAK5.6/` and `ATAK5.7/`** (ATAK-ICU) — Java, Camera2 + hardware MediaCodec H.264 encode,
+- **`ATAK5.6/` to `ATAK5.9/`** (ATAK-ICU) — Java, Camera2 + hardware MediaCodec H.264 encode,
   a pluggable `Transport` abstraction (on-device RTSP / push-RTSP / push-RTMP / SRT), and a
-  self-marker sensor + `<__video>` CoT detail for sharing. Two trees, one per ATAK-CIV SDK
-  (5.6.0 and 5.7.0.7); `ATAK5.7/` is the current target.
+  self-marker sensor + `<__video>` CoT detail for sharing. One tree per ATAK-CIV version;
+  use the build that matches your ATAK.
 - **`WinTAK/`** (WinTAK-ICU) — C#/.NET, shells out to **FFmpeg** for capture/encode (camera or
   screen-share), reads position/callsign straight from WinTAK's own services, and
   announces a `b-i-v` CoT video event through WinTAK's existing server connection.
@@ -30,7 +30,9 @@ built against.
 ## Layout
 
 ```
-ATAK5.7/   ATAK-ICU for ATAK-CIV 5.7.0.7 — current target, see ATAK5.7/README.md
+ATAK5.9/   ATAK-ICU for ATAK-CIV 5.9.0.4, see ATAK5.9/README.md
+ATAK5.8/   ATAK-ICU for ATAK-CIV 5.8.0.4, see ATAK5.8/README.md
+ATAK5.7/   ATAK-ICU for ATAK-CIV 5.7.0.7, see ATAK5.7/README.md
 ATAK5.6/   ATAK-ICU for ATAK-CIV 5.6.0 — kept building against the older SDK
 WinTAK/    WinTAK-ICU — WinTAK (Windows) plugin, .NET/Visual Studio project, see WinTAK/README.md
 ```
@@ -46,6 +48,8 @@ WinTAK/    WinTAK-ICU — WinTAK (Windows) plugin, .NET/Visual Studio project, s
 
 Each platform builds independently — there is no top-level build that produces both.
 
+- **ATAK-ICU (5.9)**: see [`ATAK5.9/README.md`](ATAK5.9/README.md). `cd ATAK5.9 && ./gradlew
+  :app:assembleCivDebug`. 5.8 builds the same way.
 - **ATAK-ICU (5.7)**: see [`ATAK5.7/README.md`](ATAK5.7/README.md). `cd ATAK5.7 && ./gradlew
   :app:assembleCivDebug`.
 - **ATAK-ICU (5.6)**: see [`ATAK5.6/README.md`](ATAK5.6/README.md). `cd ATAK5.6 && ./gradlew

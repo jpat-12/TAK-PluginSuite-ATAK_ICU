@@ -12,7 +12,7 @@ import java.net.URLDecoder;
  * {@link MediaServerConfig#pushUrl()} / {@code viewUrl()} in reverse:
  *
  * <pre>
- *   rtsp://[{user}:{pass}@]{address}:{port}[/{path}][?name=...]
+ *   rtsp://[user:pass@]{address}:{port}[/{path}][?name=...]
  *   rtmp://{address}:{port}[/{path}][?user=...&amp;pass=...][?name=...]
  *   srt://{address}:{port}?streamid={read|publish}:{path}[:{user}:{pass}][&amp;passphrase=...][&amp;name=...]
  * </pre>
