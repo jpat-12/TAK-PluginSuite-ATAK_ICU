@@ -8,16 +8,17 @@ Plugin work follows the TAK-Template-AgentWorkspace framework: its root CLAUDE.m
 Run the template's secret-scan preflight and stage files by name before every commit.
 
 ## Shape
-- `ATAK5.6/`, `ATAK5.7/`, `ATAK5.8/`: one Gradle project per ATAK-CIV SDK
-  (`ATAK_VERSION` 5.6.0 / 5.7.0 / 5.8.0 in `app/build.gradle`). A fix to one tree goes in
-  all three unless the SDK APIs differ.
+- `ATAK5.6/`, `ATAK5.7/`, `ATAK5.8/`, `ATAK5.9/`: one Gradle project per ATAK-CIV SDK
+  (`ATAK_VERSION` 5.6.0 / 5.7.0 / 5.8.0 / 5.9.0 in `app/build.gradle`). A fix to one tree goes in
+  all four unless the SDK APIs differ.
 - `WinTAK/`: separate C# implementation (.NET Framework 4.8, x64, TakSdkVersion 5.6.0.151).
   No code is shared with the ATAK trees, by design.
 
 ## Build environment
 - Each ATAK tree reads `local.properties` (copy `local.properties.example`; gitignored):
   `sdk.path` and `takdev.plugin` point at the matching SDK. The 5.7 SDK extracts one folder
-  deeper (`ATAK-CIV-5.7.0.7-SDK/ATAK-CIV-5.7.0.7-SDK`); 5.8 (`ATAK-CIV-5.8.0.4-SDK`) is flat.
+  deeper (`ATAK-CIV-5.7.0.7-SDK/ATAK-CIV-5.7.0.7-SDK`); 5.8 (`ATAK-CIV-5.8.0.4-SDK`) and 5.9
+  (`ATAK-CIV-5.9.0.4-SDK`) are flat.
 - ATAK: `cd ATAK5.x && ./gradlew :app:assembleCivDebug testCivDebugUnitTest`
 - WinTAK: `WinTAK/ICUVideoStreamer.sln` in Visual Studio 2022. WinTAK DLLs go in
   `WinTAK/libs/` (gitignored, never committed). The Debug post-build copies the DLL into the

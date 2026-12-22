@@ -90,7 +90,7 @@ public class UrlUserInfoTest {
     }
 
     @Test public void normalizeKeepsExistingEscapesAndLeavesPlainUrlsAlone() {
-        assertEquals("rtsp://admin:p%23ss@cam:554/s", UrlUserInfo.normalize("rtsp://admin:p%23ss@cam:554/s"));
+        assertEquals("rtsp://admin:p%23s@cam:554/s", UrlUserInfo.normalize("rtsp://admin:p%23s@cam:554/s"));
         assertEquals("rtsp://cam:554/s?tcp", UrlUserInfo.normalize("rtsp://cam:554/s?tcp"));
         // Only the first ':' separates user from password.
         assertEquals("rtsp://u:a%3Ab@h/s", UrlUserInfo.normalize("rtsp://u:a:b@h/s"));

@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.3.3 — 2026-12-22
+
+### New ATAK-ICU 5.9 tree
+- **ATAK 5.9 is supported** (issue #19), built against the ATAK-CIV 5.9.0.4 SDK in
+  `ATAK5.9/`. It has everything the 5.7 version has, including the device-management
+  settings screen. Settings from an older ICU version carry over.
+- 5.6, 5.7 and 5.8 take the same version number and have no other changes.
+
 ## 3.3.2 — 2026-12-22
 
 ### ATAK-ICU 5.6 + 5.7 + 5.8 trees

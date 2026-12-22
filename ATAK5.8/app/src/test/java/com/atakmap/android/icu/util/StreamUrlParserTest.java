@@ -13,9 +13,12 @@ import org.junit.Test;
  */
 public class StreamUrlParserTest {
 
+    /** A made-up password holding every reserved character, percent-encoded. */
+    private static final String FAKE_ENCODED = "p%23ss%3Aw%2Fd%3F";
+
     @Test public void rtspUserinfoIsDecoded() {
         StreamUrlParser.Parsed p = StreamUrlParser.parse(
-                "rtsp://pub%40ops:p%23ss%3Aw%2Fd%3F@media.example.invalid:8554/cam7");
+                "rtsp://pub%40ops:" + FAKE_ENCODED + "@media.example.invalid:8554/cam7");
         assertEquals(MediaServerConfig.PushProtocol.RTSP, p.protocol);
         assertEquals("media.example.invalid", p.host);
         assertEquals(8554, p.port);
