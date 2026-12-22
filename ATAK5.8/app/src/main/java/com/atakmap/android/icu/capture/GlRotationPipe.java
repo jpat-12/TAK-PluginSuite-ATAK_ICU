@@ -13,7 +13,7 @@ import android.os.Handler;
 import android.os.HandlerThread;
 import android.view.Surface;
 
-import com.atakmap.coremap.log.Log;
+import com.atakmap.android.icu.util.Log;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;

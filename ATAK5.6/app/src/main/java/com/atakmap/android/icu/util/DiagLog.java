@@ -1,6 +1,5 @@
 package com.atakmap.android.icu.util;
 
-import com.atakmap.coremap.log.Log;
 
 import java.io.File;
 import java.io.FileWriter;

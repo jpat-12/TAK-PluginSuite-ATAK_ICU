@@ -29,6 +29,7 @@ import com.atak.plugins.impl.PluginLayoutInflater;
 import com.atakmap.android.dropdown.DropDown.OnStateListener;
 import com.atakmap.android.dropdown.DropDownReceiver;
 import com.atakmap.android.icu.capture.CameraSource;
+import com.atakmap.android.icu.armed.ArmedLink;
 import com.atakmap.android.icu.capture.CapturePipeline;
 import com.atakmap.android.icu.capture.EncoderConfig;
 import com.atakmap.android.icu.capture.Mp4Recorder;
@@ -46,7 +47,6 @@ import com.atakmap.android.icu.ui.StreamStatusWidget;
 import com.atakmap.android.icu.ui.qr.QrScanDialog;
 import com.atakmap.android.icu.util.DiagLog;
 import com.atakmap.android.icu.util.NetworkMonitor;
-import com.atakmap.android.icu.util.PowerPressDetector;
 import com.atakmap.android.icu.util.PrefImportListener;
 import com.atakmap.android.icu.util.Prefs;
 import com.atakmap.android.icu.util.StreamUrlParser;
@@ -151,6 +151,8 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
         super(mapView);
         this.pluginContext = pluginContext;
         this.statusWidget = statusWidget;
+        this.armed = new ArmedLink(mapView.getContext(), pluginContext.getPackageName(),
+                new ArmedEvents());
 
         root = PluginLayoutInflater.inflate(pluginContext, R.layout.main_layout, null);
 
@@ -189,7 +191,7 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
         refreshDestBadge();
         refreshDestToggle();
         statusWidget.setEnabled(config.showStatusWidget);
-        applyPowerDoublePress();
+        applyPowerDoublePress(false);
         sensor.clearStaleFov();   // clear any FOV a prior build left stuck on the self marker
 
         // Settings page (pushed overlay with its own back button).
@@ -413,6 +415,11 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
 
     private void startPreview() {
         if (pipeline.isRunning()) return;            // live or already previewing
+        if (armed.status().busy) {
+            Toast.makeText(pluginContext, "The power-button stream is using the camera.",
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
         boolean netCam = EncoderConfig.CAMERA_ID_NETWORK.equals(config.cameraId);
         if (!netCam && !hasCameraPermission()) { requestCameraPermission(); return; }
         if (previewSurface == null) {
@@ -508,6 +515,11 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
                     ps(R.string.icu_stop), this::stopBroadcast);
             return;
         }
+        if (armed.status().busy) {                   // started from the power button
+            confirm(ps(R.string.icu_confirm_stop_title), ps(R.string.icu_confirm_stop_msg),
+                    ps(R.string.icu_stop), armed::stopStream);
+            return;
+        }
         // A network camera needs no camera permission — the phone's own camera stays off.
         boolean netCam = EncoderConfig.CAMERA_ID_NETWORK.equals(config.cameraId);
         if (!netCam && !hasCameraPermission()) { requestCameraPermission(); return; }
@@ -576,6 +588,7 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
             return;
         }
 
+        armed.setPanelLive(true);
         pipeline.setSink(transports);
         // The pane's buffer was sized for whatever camera/resolution was selected when the
         // surface appeared; settings may have changed since. Re-pin it to the size this run
@@ -851,87 +864,69 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
     }
 
     // ── Power button double-press (opt-in) ───────────────────────────────────────
-    // An app can't read the power key, but each press flips the screen and Android
-    // broadcasts SCREEN_OFF / SCREEN_ON. Two flips close together are a double press
-    // (PowerPressDetector). These are system broadcasts, so the receiver goes on the
-    // ATAK Activity context, not AtakBroadcast. No confirm dialog on this path: the
-    // screen may be off, and the vibration is the confirmation.
+    // Android gives ATAK no camera while the screen is off, so the button is handled by
+    // armed.ArmedCaptureService in the plugin's own app. ATAK sends it the settings, and
+    // while it streams puts the feed on the self marker and the server's feed list.
 
-    private final PowerPressDetector powerPresses = new PowerPressDetector();
-    private BroadcastReceiver powerReceiver;
+    private final ArmedLink armed;
+    /** The power-button stream is live and listed on the marker and server. */
+    private boolean armedListed;
 
-    /** Register or drop the screen-flip receiver to match the saved setting. */
-    private void applyPowerDoublePress() {
-        if (config.powerDoublePress) registerPowerReceiver();
-        else unregisterPowerReceiver();
+    /** Hand the saved settings to the armed service, or disarm it.
+     *  @param userAsked true from Settings, where opening the arm screen is expected */
+    private void applyPowerDoublePress(boolean userAsked) {
+        armed.apply(config.powerDoublePress, serverConfig, config, userAsked);
     }
 
-    private void registerPowerReceiver() {
-        if (powerReceiver != null) return;
-        powerPresses.reset();
-        powerReceiver = new BroadcastReceiver() {
-            @Override public void onReceive(Context c, Intent i) {
-                String a = i.getAction();
-                if (!Intent.ACTION_SCREEN_OFF.equals(a) && !Intent.ACTION_SCREEN_ON.equals(a))
-                    return;
-                if (powerPresses.onScreenFlip(android.os.SystemClock.elapsedRealtime()))
-                    ui.post(ICUVideoDropDownReceiver.this::onPowerDoublePress);
-            }
-        };
-        IntentFilter f = new IntentFilter();
-        f.addAction(Intent.ACTION_SCREEN_OFF);
-        f.addAction(Intent.ACTION_SCREEN_ON);
-        try {
-            atakContext().registerReceiver(powerReceiver, f);
-        } catch (Throwable t) {
-            Log.w(TAG, "power button receiver: " + t.getMessage());
-            powerReceiver = null;
+    private final class ArmedEvents implements ArmedLink.Listener {
+        @Override public void onStopPanelBroadcast() {
+            if (isBroadcasting()) stopBroadcast();
         }
-    }
 
-    private void unregisterPowerReceiver() {
-        if (powerReceiver == null) return;
-        try {
-            atakContext().unregisterReceiver(powerReceiver);
-        } catch (Throwable ignored) {}
-        powerReceiver = null;
-        powerPresses.reset();
-    }
-
-    /** Start or stop the broadcast from a power double-press; vibrate to confirm. */
-    private void onPowerDoublePress() {
-        DiagLog.d(TAG, "power double-press, live=" + isBroadcasting());
-        if (isBroadcasting()) {
-            stopBroadcast();
-            vibrate(new long[]{ 0, 150, 120, 150 });         // two pulses: stopped
-            return;
-        }
-        boolean netCam = EncoderConfig.CAMERA_ID_NETWORK.equals(config.cameraId);
-        if ((!netCam && !hasCameraPermission())
-                || (config.streamAudio && !hasMicPermission())) {
-            vibrate(new long[]{ 0, 60, 80, 60, 80, 60 });    // three short: can't start
-            Toast.makeText(pluginContext,
-                    "ICU: grant camera/mic access once from the panel to use the power button.",
-                    Toast.LENGTH_LONG).show();
-            return;
-        }
-        startBroadcast();
-        vibrate(new long[]{ 0, 400 });                       // one long pulse: live
-    }
-
-    private void vibrate(long[] pattern) {
-        try {
-            android.os.Vibrator v = (android.os.Vibrator)
-                    atakContext().getSystemService(Context.VIBRATOR_SERVICE);
-            if (v == null || !v.hasVibrator()) return;
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                v.vibrate(android.os.VibrationEffect.createWaveform(pattern, -1));
+        @Override public void onArmedStatus(ArmedLink.Status s) {
+            if (s.busy) stopPreview();               // the service needs the camera
+            if (s.live) listArmedStream(); else unlistArmedStream();
+            if (pipeline.isRunning()) return;        // the panel is showing its own camera
+            if (s.busy) {
+                broadcastButton.setImageResource(R.drawable.ic_stop);
+                broadcastButton.setBackgroundResource(R.drawable.bg_hud_button_danger);
+                broadcastLabel.setText(R.string.icu_stop);
+                liveDot.setVisibility(s.live ? View.VISIBLE : View.GONE);
+                setStatus(s.live ? "LIVE from the power button" : "Starting from the power button…");
             } else {
-                v.vibrate(pattern, -1);
+                resetIdleUi();
+                if (!s.note.isEmpty()) setStatusError(s.note);
+                else if (config.powerDoublePress && !s.armed)
+                    setStatusError("Power button is not armed");
             }
-        } catch (Throwable t) {
-            Log.w(TAG, "vibrate: " + t.getMessage());
         }
+    }
+
+    private void listArmedStream() {
+        if (armedListed) {                           // e.g. the phone's own address changed
+            sensor.setUrl(advertisedEndpoint().url);
+            return;
+        }
+        armedListed = true;
+        sensor.start(advertisedEndpoint().url, serverConfig.alias,
+                config.fovRefreshSec, config.fovRangeM);
+        if (serverConfig.pushEnabled()) {
+            ensureFeedUuid();
+            videoPublisher.publish(serverConfig, serverConfig.feedUuid);
+        }
+        statusWidget.setStreaming(true);
+    }
+
+    /** Also called before the settings change, while they still name the listed feed. If
+     *  the stream carries on, the service's next status lists it again. */
+    private void unlistArmedStream() {
+        if (!armedListed) return;
+        armedListed = false;
+        sensor.stop();
+        if (serverConfig.pushEnabled()
+                && serverConfig.feedUuid != null && !serverConfig.feedUuid.isEmpty())
+            videoPublisher.unpublish(serverConfig, serverConfig.feedUuid);
+        statusWidget.setStreaming(false);
     }
 
     // ── Blackout (fake screen-off that keeps capture alive) ──────────────────────
@@ -1340,6 +1335,7 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
     }
 
     private void resetIdleUi() {
+        armed.setPanelLive(false);
         root.setKeepScreenOn(false);   // allow normal sleep again
         broadcastButton.setEnabled(true);
         broadcastButton.setImageResource(R.drawable.ic_broadcast);
@@ -1386,12 +1382,13 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
                 .equals(Prefs.targetSnapshot(serverConfig, config));
         boolean wasLive = isBroadcasting();
         if (wasLive && targetChanged) stopBroadcast();
+        unlistArmedStream();
         Prefs.load(atakContext(), serverConfig, config);
         // The settings page stages its own copy of every field; after an import that
         // copy is stale, and saving it would undo the import.
         hideSettingsPage();
         statusWidget.setEnabled(config.showStatusWidget);
-        applyPowerDoublePress();
+        applyPowerDoublePress(false);
         refreshDestBadge();
         refreshDestToggle();
         applyPreviewRotation();
@@ -1412,6 +1409,7 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
      *  capture/encode profile, persist, and — if live — restart the stream onto the new
      *  destination so the toggle takes effect immediately. */
     private void toggleDestination() {
+        unlistArmedStream();
         boolean toServer = serverConfig.destination != MediaServerConfig.Destination.SERVER;
         serverConfig.destination = toServer
                 ? MediaServerConfig.Destination.SERVER : MediaServerConfig.Destination.LAN;
@@ -1427,6 +1425,7 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
                     "No media server configured — set the address in Settings",
                     Toast.LENGTH_LONG).show();
         }
+        applyPowerDoublePress(false);
         // A preview restarts too: the new destination's profile may pick another camera.
         restartCapture("Switching destination — restarting stream…");
     }
@@ -1698,6 +1697,7 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
                     screenOpts[screenSel[0]]);
             // Opt-in: double-press power to start/stop. Off by default because it shares
             // the button with Android's own double-press gesture (camera / custom app).
+            // Saving it on opens the plugin's arm screen (armed.ArmActivity).
             final CharSequence[] powerOpts = { "Off", "On — double-press power to start/stop" };
             final int[] powerSel = { config.powerDoublePress ? 1 : 0 };
             final Button powerBtn = addPicker(ctx, dispCard, "Power button start/stop",
@@ -1817,6 +1817,7 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
             });
 
             settingsSaveBtn.setOnClickListener(v -> {
+                unlistArmedStream();
                 serverConfig.alias = str(alias, defaultAlias());
                 serverConfig.destination = sel[0] == 1
                         ? MediaServerConfig.Destination.SERVER : MediaServerConfig.Destination.LAN;
@@ -1851,7 +1852,7 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
                         ? MediaServerConfig.Destination.LAN : MediaServerConfig.Destination.SERVER,
                         profiles[1 - sel[0]]);
                 statusWidget.setEnabled(config.showStatusWidget);
-                applyPowerDoublePress();
+                applyPowerDoublePress(true);
                 if (isBroadcasting()) root.setKeepScreenOn(!config.streamWithScreenOff);
                 refreshDestBadge();
                 refreshDestToggle();
@@ -2192,7 +2193,8 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
     @Override
     protected void disposeImpl() {
         prefImport.unregister();
-        unregisterPowerReceiver();
+        unlistArmedStream();
+        armed.dispose();
         getMapView().removeOnMapViewResizedListener(orientationWatcher);
         stopRecording(false);
         stopNetworkMonitor();

@@ -8,7 +8,7 @@ import android.view.Surface;
 import com.atakmap.android.icu.util.DiagLog;
 import com.atakmap.android.icu.util.UrlRedactor;
 import com.atakmap.android.icu.util.UrlUserInfo;
-import com.atakmap.coremap.log.Log;
+import com.atakmap.android.icu.util.Log;
 
 import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;

@@ -176,6 +176,7 @@ public final class AsyncTransport implements Transport {
 
     @Override public String name() { return delegate.name(); }
     @Override public boolean isConnecting() { return delegate.isConnecting(); }
+    @Override public boolean isUp() { return delegate.isUp(); }
     @Override public List<StreamEndpoint> endpoints() { return delegate.endpoints(); }
     @Override public int viewerCount() { return delegate.viewerCount(); }
     @Override public String statusLine() { return delegate.statusLine(); }

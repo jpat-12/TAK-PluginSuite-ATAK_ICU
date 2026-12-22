@@ -4,7 +4,7 @@ import android.content.Context;
 import android.net.wifi.WifiManager;
 
 import com.atakmap.android.icu.util.UrlUserInfo;
-import com.atakmap.coremap.log.Log;
+import com.atakmap.android.icu.util.Log;
 
 import java.io.InputStream;
 import java.io.OutputStream;
