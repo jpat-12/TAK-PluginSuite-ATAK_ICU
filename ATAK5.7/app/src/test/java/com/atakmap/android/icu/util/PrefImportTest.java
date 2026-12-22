@@ -22,7 +22,7 @@ public class PrefImportTest {
 
     private static String pref(String entries) {
         return "<?xml version='1.0' standalone='yes'?>\n<preferences>\n"
-                + "<preference version=\"1\" name=\"icu_video_prefs\">\n" + entries
+                + "<preference version=\"1\" name=\"" + PrefKeys.FILE + "\">\n" + entries
                 + "</preference>\n"
                 + "<preference version=\"1\" name=\"com.atakmap.app.civ_preferences\">\n"
                 + "<entry key=\"server_host\" class=\"class java.lang.String\">other.block.invalid</entry>\n"
@@ -64,6 +64,17 @@ public class PrefImportTest {
         assertFalse(enc.lanAllowCellular);
         assertFalse(enc.recordToGallery);
         assertTrue(enc.showStatusWidget);
+    }
+
+    @Test public void valuesInThePre330StoreAreMovedAcross() {
+        FakeSharedPreferences legacy = new FakeSharedPreferences()
+                .put("server_host", "media.example.invalid").put("power_double_press", true);
+        FakeSharedPreferences current = new FakeSharedPreferences().put("server_host", "old.invalid");
+        PrefStoreMigrator.absorb(legacy, current);
+        load(current, null);
+        assertEquals("media.example.invalid", srv.host);
+        assertTrue(enc.powerDoublePress);
+        assertTrue(legacy.getAll().isEmpty());
     }
 
     @Test public void onlyTheIcuBlockIsRead() throws Exception {

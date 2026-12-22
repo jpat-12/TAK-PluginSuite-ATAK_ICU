@@ -12,7 +12,7 @@ import java.nio.file.Files;
 import javax.xml.parsers.DocumentBuilderFactory;
 
 /**
- * Loads the {@code icu_video_prefs} block of an ATAK {@code .pref} file into a
+ * Loads the {@link PrefKeys#FILE} block of an ATAK {@code .pref} file into a
  * {@link FakeSharedPreferences}, storing each entry as the type its {@code class}
  * attribute declares, as ATAK's importer does. A value that does not parse as the
  * declared type is stored as the raw string (the case PrefReader has to tolerate).
