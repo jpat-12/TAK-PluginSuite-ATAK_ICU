@@ -11,7 +11,7 @@
 
 buildscript {
 
-    ext.PLUGIN_VERSION = "3.3.5"
+    ext.PLUGIN_VERSION = "3.3.6"
     ext.ATAK_VERSION = '5.7.0'
 
     def takdevVersion = '3.+'
