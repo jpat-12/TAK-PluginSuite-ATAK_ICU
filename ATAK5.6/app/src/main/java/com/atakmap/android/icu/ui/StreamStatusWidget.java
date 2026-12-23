@@ -10,7 +10,6 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
-import android.text.TextPaint;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.MotionEvent;
@@ -65,7 +64,7 @@ public class StreamStatusWidget implements AtakMapView.OnMapViewResizedListener 
     private static final float LABEL_TOP_DP  = 43f;   // just under the ring
     private static final float LABEL_TEXT_DP = 10f;
     private static final float MARGIN_X_DP   = 16f;
-    private static final float LABEL_RESERVE_DP = 12f; // vertical room to keep "LIVE" on-screen
+    private static final float LABEL_RESERVE_DP = 14f; // vertical room to keep "LIVE" on-screen
 
     private static final String PREFS_NAME  = "icu_status_widget";
     private static final String KEY_USER_POSITIONED = "user_positioned";
@@ -95,7 +94,6 @@ public class StreamStatusWidget implements AtakMapView.OnMapViewResizedListener 
     private final float iconPx;
     private final float marginXPx;
     private final float labelReservePx;
-    private float liveTextWidthPx;
 
     private boolean streaming;
     private boolean userPositioned;
@@ -269,11 +267,6 @@ public class StreamStatusWidget implements AtakMapView.OnMapViewResizedListener 
 
         int textSize = Math.max(1, Math.round(LABEL_TEXT_DP * density / scale));
         liveText.setTextFormat(new MapTextFormat(Typeface.DEFAULT_BOLD, textSize));
-        // Measure the font at its drawn size, to center the label under the ring.
-        TextPaint measure = new TextPaint();
-        measure.setTypeface(Typeface.DEFAULT_BOLD);
-        measure.setTextSize(textSize * scale);
-        liveTextWidthPx = measure.measureText("LIVE");
     }
 
     private void showIcon() {
@@ -314,7 +307,9 @@ public class StreamStatusWidget implements AtakMapView.OnMapViewResizedListener 
 
     private void placeAt(float x, float y) {
         iconWidget.setPoint(x, y);
-        liveText.setPoint(x + iconPx / 2f - liveTextWidthPx / 2f, y + LABEL_TOP_DP * density);
+        // Center the whole label: ATAK pads the text inside its background.
+        float labelWidth = liveText.getSize(true, false)[0];
+        liveText.setPoint(x + (iconPx - labelWidth) / 2f, y + LABEL_TOP_DP * density);
     }
 
     private static float clamp(float v, float min, float max) {

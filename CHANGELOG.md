@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.3.6 — 2026-12-23
+
+### ATAK-ICU, all trees
+- The "LIVE" label is centred under the map button. It sat 8 pixels too far right.
+
 ## 3.3.5 — 2026-12-23
 
 ### ATAK-ICU, all trees
