@@ -109,6 +109,10 @@ namespace ICUVideoStreamer.Services
                 // Not silent: the server login is crossing the network unencrypted.
                 if (_settings.CredentialsWithoutTls)
                     status += " — warning: password sent without TLS (turn on \"Use TLS\")";
+                else if (p == "RTSPS")
+                    status += " — note: FFmpeg can't check the server certificate over RTSPS; use RTMPS to verify it";
+                else if (p == "RTMPS" && _settings.TlsCaFile == null)
+                    status += " — note: server certificate not checked (set a CA certificate in Settings)";
                 StatusChanged?.Invoke(status);
             }
             catch (Exception ex)
@@ -246,6 +250,13 @@ namespace ICUVideoStreamer.Services
 
             // Primary output — sanitize URL to prevent argument injection
             string streamUrl = SanitizeArg(_settings.FullStreamUrl);
+
+            // Verify the server certificate against the configured CA. FFmpeg applies these
+            // TLS options to RTMPS; its RTSPS client ignores them (see AppSettings.TlsCaFile).
+            string caFile = _settings.TlsCaFile;
+            if (caFile != null && proto == "RTMPS")
+                parts.Add(string.Format("-tls_verify 1 -ca_file \"{0}\"", SanitizeArg(caFile)));
+
             switch (proto)
             {
                 case "RTSP":

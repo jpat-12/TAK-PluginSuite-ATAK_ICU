@@ -13,6 +13,23 @@
 - **The status dot on the map badge could not be saved at start-up**, so it was missing.
 - The hand-over is not yet tested on a phone.
 
+## WinTAK-ICU 1.0.1 — 2026-12-22
+
+The ATAK trees are unchanged.
+
+- **Marker position is right on every Windows language.** With a decimal-comma format such
+  as German, the marker CoT was sent with `38,8977` as a latitude, which is not valid.
+- **No marker at 0,0.** Before the first position, the camera marker was sent to everyone at
+  latitude 0, longitude 0. It now waits for a position, unless you are streaming.
+- **RTMPS can check the server's certificate** against a CA certificate chosen in Settings,
+  and says so when it is not checking. FFmpeg cannot do this over RTSPS.
+- **One build per WinTAK version** from the same source (`WinTakSdkVersion`, `WinTakDir`).
+  The fixed `D:\Apps` paths are gone.
+- **Release builds make the `.wpk`**, and can sign the plugin (`SignThumbprint`).
+- Tests for the marker, stream URLs and settings, and a server test sheet.
+- With this, WinTAK-ICU covers what the separate VideoStream plugin does. It shares the video
+  on a camera marker instead of a separate video event.
+
 ## 3.3.3 — 2026-12-22
 
 ### New ATAK-ICU 5.9 tree
