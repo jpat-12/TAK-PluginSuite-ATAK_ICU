@@ -27,6 +27,12 @@
     <entry key="stream_path" class="class java.lang.String">icu</entry>
     -->
 
+    <!-- LAN only: optional viewer login (empty = open) and whether viewers may
+         connect over mobile data -->
+    <entry key="lan_viewer_username" class="class java.lang.String"></entry>
+    <entry key="lan_viewer_password" class="class java.lang.String"></entry>
+    <entry key="lan_allow_cellular" class="class java.lang.Boolean">false</entry>
+
     <!-- ══════════════════════════ VIDEO ═══════════════════════════ -->
     <!-- One profile per destination. Suffix .LAN or .SERVER. -->
 
@@ -68,11 +74,15 @@
     <entry key="fov_refresh_sec" class="class java.lang.Integer">3</entry>
     <!-- metres, minimum 1 -->
     <entry key="fov_range_m" class="class java.lang.Integer">100</entry>
+    <!-- true = save recordings to the gallery (DCIM); false = private storage -->
+    <entry key="record_to_gallery" class="class java.lang.Boolean">false</entry>
 
     <!-- ═════════════════════ DISPLAY & POWER ══════════════════════ -->
     <entry key="show_status_widget" class="class java.lang.Boolean">true</entry>
     <!-- true = keep streaming with the screen off -->
     <entry key="stream_screen_off" class="class java.lang.Boolean">false</entry>
+    <!-- true = double-press the power button to start/stop the broadcast -->
+    <entry key="power_double_press" class="class java.lang.Boolean">false</entry>
 
   </preference>
 </preferences>

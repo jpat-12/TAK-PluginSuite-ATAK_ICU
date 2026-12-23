@@ -11,7 +11,7 @@
 
 buildscript {
 
-    ext.PLUGIN_VERSION = "3.3.0"
+    ext.PLUGIN_VERSION = "3.3.3"
     ext.ATAK_VERSION = '5.7.0'
 
     def takdevVersion = '3.+'
@@ -91,6 +91,21 @@ def supportedFlavors =
     [ name : 'gov' ],
 ]
 
+// Release signing reads a private key from -P or local.properties (takReleaseKeyFile,
+// takReleaseKeyFilePassword, takReleaseKeyAlias, takReleaseKeyPassword). Without one it
+// falls back to the public ATAK SDK dev key, which anyone can sign with: fine for testing,
+// not for APKs handed to other people.
+def releaseSigningProp = { name, defValue ->
+    def value = project.findProperty(name)
+    def localProps = rootProject.file('local.properties')
+    if (value == null && localProps.exists()) {
+        def props = new Properties()
+        localProps.withInputStream { props.load(it) }
+        value = props.getProperty(name)
+    }
+    return value ?: defValue
+}
+
 android {
     compileSdk 36
     namespace 'com.atakmap.android.icu.plugin'
@@ -130,10 +145,10 @@ android {
             keyPassword "tnttnt"
         }
         release {
-            storeFile file("${buildDir}/android_keystore")
-            storePassword "tnttnt"
-            keyAlias "wintec_mapping"
-            keyPassword "tnttnt"
+            storeFile file(releaseSigningProp('takReleaseKeyFile', "${buildDir}/android_keystore"))
+            storePassword releaseSigningProp('takReleaseKeyFilePassword', 'tnttnt')
+            keyAlias releaseSigningProp('takReleaseKeyAlias', 'wintec_mapping')
+            keyPassword releaseSigningProp('takReleaseKeyPassword', 'tnttnt')
         }
     }
 

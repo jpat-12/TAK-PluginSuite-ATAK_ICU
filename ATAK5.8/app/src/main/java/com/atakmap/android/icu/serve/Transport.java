@@ -67,6 +67,10 @@ public interface Transport {
      */
     default boolean isConnecting() { return false; }
 
+    /** True once encoded video given to this transport can reach a viewer or server. A
+     *  push is not up until the server has accepted it; an on-device server always is. */
+    default boolean isUp() { return true; }
+
     /** URL(s) viewers can use for this transport. May be empty until started. */
     List<StreamEndpoint> endpoints();
 
@@ -77,9 +81,9 @@ public interface Transport {
     String statusLine();
 
     /**
-     * True when this transport is up and actually authenticated to the server (the server
-     * required credentials and we supplied them). Default false — on-device servers and
-     * anonymous pushes aren't authenticated. Drives the "Using Auth" badge in the pane.
+     * True when this transport is up and authenticated: a push the server required
+     * credentials for, or the on-device server with a viewer login set. Default false.
+     * Drives the "Using Auth" badge in the pane.
      */
     default boolean usingAuth() { return false; }
 

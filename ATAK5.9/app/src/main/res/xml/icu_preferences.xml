@@ -1,0 +1,230 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ATAK-ICU settings declaration — for device management, not for display.
+
+  The plugin never inflates this screen; its own Settings page is built in code. This
+  file exists so a device-management console (ATLAS) can find every setting the plugin
+  reads from its APK, and offer an admin a form for them. ATLAS writes each value into
+  the store PrefKeys.FILE (com.atakmap.android.icu.plugin_preferences) with the type the
+  widget implies:
+    EditTextPreference / ListPreference -> String
+    CheckBoxPreference                  -> Boolean
+    SeekBarPreference                   -> Integer
+  Numeric choices offered as a ListPreference (fps, rotation, …) therefore arrive as
+  String; PrefReader converts them.
+
+  ⚠️ Every android:key here must be a key in PrefKeys, and every default must equal the
+  default in Prefs.load. Keep the three in step. feed_uuid is internal and not declared.
+  Kept in release builds by res/raw/icu_keep.xml.
+-->
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    android:title="@string/icu_prefs_title">
+
+    <PreferenceCategory android:title="@string/icu_prefs_cat_broadcast">
+        <ListPreference
+            android:key="destination"
+            android:title="@string/icu_prefs_destination"
+            android:summary="@string/icu_prefs_destination_sum"
+            android:entries="@array/icu_prefs_destination_labels"
+            android:entryValues="@array/icu_prefs_destination_values"
+            android:defaultValue="SERVER" />
+        <EditTextPreference
+            android:key="alias"
+            android:title="@string/icu_prefs_alias"
+            android:summary="@string/icu_prefs_alias_sum" />
+        <ListPreference
+            android:key="push_protocol"
+            android:title="@string/icu_prefs_protocol"
+            android:summary="@string/icu_prefs_protocol_sum"
+            android:entries="@array/icu_prefs_protocol_labels"
+            android:entryValues="@array/icu_prefs_protocol_values"
+            android:defaultValue="RTSP" />
+        <EditTextPreference
+            android:key="server_host"
+            android:title="@string/icu_prefs_host"
+            android:summary="@string/icu_prefs_host_sum"
+            android:defaultValue="" />
+        <SeekBarPreference
+            android:key="server_port"
+            android:title="@string/icu_prefs_port"
+            android:summary="@string/icu_prefs_port_sum"
+            android:max="65535"
+            android:defaultValue="8554" />
+        <EditTextPreference
+            android:key="stream_path"
+            android:title="@string/icu_prefs_path"
+            android:summary="@string/icu_prefs_path_sum" />
+        <EditTextPreference
+            android:key="username"
+            android:title="@string/icu_prefs_username"
+            android:defaultValue="" />
+        <EditTextPreference
+            android:key="password"
+            android:title="@string/icu_prefs_password"
+            android:inputType="textPassword"
+            android:defaultValue="" />
+        <EditTextPreference
+            android:key="srt_passphrase"
+            android:title="@string/icu_prefs_srt_passphrase"
+            android:inputType="textPassword"
+            android:defaultValue="" />
+        <EditTextPreference
+            android:key="lan_viewer_username"
+            android:title="@string/icu_prefs_lan_user"
+            android:summary="@string/icu_prefs_lan_user_sum"
+            android:defaultValue="" />
+        <EditTextPreference
+            android:key="lan_viewer_password"
+            android:title="@string/icu_prefs_lan_pass"
+            android:inputType="textPassword"
+            android:defaultValue="" />
+        <CheckBoxPreference
+            android:key="lan_allow_cellular"
+            android:title="@string/icu_prefs_lan_cellular"
+            android:defaultValue="false" />
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="@string/icu_prefs_cat_video_lan">
+        <ListPreference
+            android:key="resolution.LAN"
+            android:title="@string/icu_prefs_resolution"
+            android:entries="@array/icu_prefs_resolution_labels"
+            android:entryValues="@array/icu_prefs_resolution_values"
+            android:defaultValue="P720" />
+        <ListPreference
+            android:key="fps.LAN"
+            android:title="@string/icu_prefs_fps"
+            android:entries="@array/icu_prefs_fps_labels"
+            android:entryValues="@array/icu_prefs_fps_values"
+            android:defaultValue="30" />
+        <SeekBarPreference
+            android:key="bitrate.LAN"
+            android:title="@string/icu_prefs_bitrate"
+            android:max="20000"
+            android:defaultValue="2500" />
+        <ListPreference
+            android:key="rotation.LAN"
+            android:title="@string/icu_prefs_rotation"
+            android:entries="@array/icu_prefs_rotation_labels"
+            android:entryValues="@array/icu_prefs_rotation_values"
+            android:defaultValue="@string/icu_prefs_rotation_default" />
+        <ListPreference
+            android:key="camera_id.LAN"
+            android:title="@string/icu_prefs_camera"
+            android:summary="@string/icu_prefs_camera_sum"
+            android:entries="@array/icu_prefs_camera_labels"
+            android:entryValues="@array/icu_prefs_camera_values"
+            android:defaultValue="auto" />
+        <CheckBoxPreference
+            android:key="front_camera.LAN"
+            android:title="@string/icu_prefs_front"
+            android:defaultValue="false" />
+        <ListPreference
+            android:key="keyframe_sec.LAN"
+            android:title="@string/icu_prefs_keyframe"
+            android:entries="@array/icu_prefs_keyframe_labels"
+            android:entryValues="@array/icu_prefs_keyframe_values"
+            android:defaultValue="2" />
+        <CheckBoxPreference
+            android:key="stream_audio.LAN"
+            android:title="@string/icu_prefs_audio"
+            android:defaultValue="true" />
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="@string/icu_prefs_cat_video_server">
+        <ListPreference
+            android:key="resolution.SERVER"
+            android:title="@string/icu_prefs_resolution"
+            android:entries="@array/icu_prefs_resolution_labels"
+            android:entryValues="@array/icu_prefs_resolution_values"
+            android:defaultValue="P720" />
+        <ListPreference
+            android:key="fps.SERVER"
+            android:title="@string/icu_prefs_fps"
+            android:entries="@array/icu_prefs_fps_labels"
+            android:entryValues="@array/icu_prefs_fps_values"
+            android:defaultValue="30" />
+        <SeekBarPreference
+            android:key="bitrate.SERVER"
+            android:title="@string/icu_prefs_bitrate"
+            android:max="20000"
+            android:defaultValue="2500" />
+        <ListPreference
+            android:key="rotation.SERVER"
+            android:title="@string/icu_prefs_rotation"
+            android:entries="@array/icu_prefs_rotation_labels"
+            android:entryValues="@array/icu_prefs_rotation_values"
+            android:defaultValue="@string/icu_prefs_rotation_default" />
+        <ListPreference
+            android:key="camera_id.SERVER"
+            android:title="@string/icu_prefs_camera"
+            android:summary="@string/icu_prefs_camera_sum"
+            android:entries="@array/icu_prefs_camera_labels"
+            android:entryValues="@array/icu_prefs_camera_values"
+            android:defaultValue="auto" />
+        <CheckBoxPreference
+            android:key="front_camera.SERVER"
+            android:title="@string/icu_prefs_front"
+            android:defaultValue="false" />
+        <ListPreference
+            android:key="keyframe_sec.SERVER"
+            android:title="@string/icu_prefs_keyframe"
+            android:entries="@array/icu_prefs_keyframe_labels"
+            android:entryValues="@array/icu_prefs_keyframe_values"
+            android:defaultValue="2" />
+        <CheckBoxPreference
+            android:key="stream_audio.SERVER"
+            android:title="@string/icu_prefs_audio"
+            android:defaultValue="true" />
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="@string/icu_prefs_cat_video_shared">
+        <EditTextPreference
+            android:key="net_camera_url"
+            android:title="@string/icu_prefs_net_url"
+            android:summary="@string/icu_prefs_net_url_sum"
+            android:defaultValue="rtsp://172.20.1.1:554/stream1" />
+        <ListPreference
+            android:key="record_height"
+            android:title="@string/icu_prefs_record_res"
+            android:entries="@array/icu_prefs_record_res_labels"
+            android:entryValues="@array/icu_prefs_record_res_values"
+            android:defaultValue="0" />
+        <ListPreference
+            android:key="record_fps"
+            android:title="@string/icu_prefs_record_fps"
+            android:entries="@array/icu_prefs_record_fps_labels"
+            android:entryValues="@array/icu_prefs_record_fps_values"
+            android:defaultValue="0" />
+        <CheckBoxPreference
+            android:key="record_to_gallery"
+            android:title="@string/icu_prefs_record_gallery"
+            android:defaultValue="false" />
+        <SeekBarPreference
+            android:key="fov_refresh_sec"
+            android:title="@string/icu_prefs_fov_refresh"
+            android:max="60"
+            android:defaultValue="3" />
+        <SeekBarPreference
+            android:key="fov_range_m"
+            android:title="@string/icu_prefs_fov_range"
+            android:max="5000"
+            android:defaultValue="100" />
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="@string/icu_prefs_cat_display">
+        <CheckBoxPreference
+            android:key="show_status_widget"
+            android:title="@string/icu_prefs_status_badge"
+            android:defaultValue="true" />
+        <CheckBoxPreference
+            android:key="stream_screen_off"
+            android:title="@string/icu_prefs_screen_off"
+            android:defaultValue="false" />
+        <CheckBoxPreference
+            android:key="power_double_press"
+            android:title="@string/icu_prefs_power"
+            android:summary="@string/icu_prefs_power_sum"
+            android:defaultValue="false" />
+    </PreferenceCategory>
+</PreferenceScreen>

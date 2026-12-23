@@ -68,6 +68,20 @@
             android:title="@string/icu_prefs_srt_passphrase"
             android:inputType="textPassword"
             android:defaultValue="" />
+        <EditTextPreference
+            android:key="lan_viewer_username"
+            android:title="@string/icu_prefs_lan_user"
+            android:summary="@string/icu_prefs_lan_user_sum"
+            android:defaultValue="" />
+        <EditTextPreference
+            android:key="lan_viewer_password"
+            android:title="@string/icu_prefs_lan_pass"
+            android:inputType="textPassword"
+            android:defaultValue="" />
+        <CheckBoxPreference
+            android:key="lan_allow_cellular"
+            android:title="@string/icu_prefs_lan_cellular"
+            android:defaultValue="false" />
     </PreferenceCategory>
 
     <PreferenceCategory android:title="@string/icu_prefs_cat_video_lan">
@@ -182,6 +196,10 @@
             android:entries="@array/icu_prefs_record_fps_labels"
             android:entryValues="@array/icu_prefs_record_fps_values"
             android:defaultValue="0" />
+        <CheckBoxPreference
+            android:key="record_to_gallery"
+            android:title="@string/icu_prefs_record_gallery"
+            android:defaultValue="false" />
         <SeekBarPreference
             android:key="fov_refresh_sec"
             android:title="@string/icu_prefs_fov_refresh"
@@ -202,6 +220,11 @@
         <CheckBoxPreference
             android:key="stream_screen_off"
             android:title="@string/icu_prefs_screen_off"
+            android:defaultValue="false" />
+        <CheckBoxPreference
+            android:key="power_double_press"
+            android:title="@string/icu_prefs_power"
+            android:summary="@string/icu_prefs_power_sum"
             android:defaultValue="false" />
     </PreferenceCategory>
 </PreferenceScreen>

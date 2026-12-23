@@ -6,7 +6,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.Surface;
 
-import com.atakmap.coremap.log.Log;
+import com.atakmap.android.icu.util.Log;
 import com.herohan.uvcapp.CameraException;
 import com.herohan.uvcapp.CameraHelper;
 import com.herohan.uvcapp.ICameraHelper;

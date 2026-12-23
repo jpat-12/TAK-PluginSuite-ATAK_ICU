@@ -2,7 +2,7 @@ package com.atakmap.android.icu.serve;
 
 import com.atakmap.android.icu.capture.CapturePipeline;
 import com.atakmap.android.icu.capture.EncoderConfig;
-import com.atakmap.coremap.log.Log;
+import com.atakmap.android.icu.util.Log;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -78,6 +78,12 @@ public class TransportManager implements CapturePipeline.Sink {
         return false;
     }
 
+    /** True when there is a transport and every one can carry video right now. */
+    public boolean delivering() {
+        for (Transport t : transports) if (!t.isUp()) return false;
+        return !transports.isEmpty();
+    }
+
     // ── CapturePipeline.Sink ────────────────────────────────────────────────────
 
     @Override
@@ -125,8 +131,8 @@ public class TransportManager implements CapturePipeline.Sink {
         return out;
     }
 
-    /** True when any active transport is authenticated to its server (drives the pane's
-     *  "Using Auth" badge). False for on-device serving and anonymous pushes. */
+    /** True when any active transport is authenticated (drives the pane's "Using Auth"
+     *  badge). False for an open on-device server and anonymous pushes. */
     public boolean usingAuth() {
         for (Transport t : transports) if (t.usingAuth()) return true;
         return false;

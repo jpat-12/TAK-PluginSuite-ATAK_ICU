@@ -3,7 +3,7 @@ package com.atakmap.android.icu.capture;
 import android.content.Context;
 import android.view.Surface;
 
-import com.atakmap.coremap.log.Log;
+import com.atakmap.android.icu.util.Log;
 
 import java.util.concurrent.atomic.AtomicInteger;
 

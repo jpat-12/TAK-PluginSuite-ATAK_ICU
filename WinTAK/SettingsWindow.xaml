@@ -192,7 +192,7 @@
                         </DockPanel>
                         <TextBlock x:Name="TxtFfmpegResolved" Foreground="#FF888888"
                                    FontSize="10" Margin="0,-4,0,6" TextWrapping="Wrap"/>
-                        <CheckBox x:Name="ChkUseTls" Content="Use TLS"/>
+                        <CheckBox x:Name="ChkUseTls" Content="Use TLS (sends RTMP as RTMPS, RTSP as RTSPS)"/>
                         <Label Content="Certificate Path (optional)"/>
                         <DockPanel Margin="0,0,0,6">
                             <Button DockPanel.Dock="Right" Content="Browse..."

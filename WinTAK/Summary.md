@@ -69,7 +69,7 @@ ffmpeg
   -f flv    "<rtmp://...>"         # RTMP / RTMPS
   OR -f rtsp  "<rtsp://...>"       # RTSP / RTSPS
   OR -f mpegts "<srt://...>"       # SRT
-  OR -f mpegts "udp://239.2.3.1:6969"  # UDP multicast
+  OR -f mpegts "<udp://...>"       # UDP (never TAK's SA group 239.2.3.1:6969)
 
   # --- Optional recording output ---
   -c copy -f mp4 "<timestamp>.mp4"

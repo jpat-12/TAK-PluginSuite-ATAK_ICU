@@ -12,7 +12,7 @@ import java.net.URLDecoder;
  * {@link MediaServerConfig#pushUrl()} / {@code viewUrl()} in reverse:
  *
  * <pre>
- *   rtsp://[{user}:{pass}@]{address}:{port}[/{path}][?name=...]
+ *   rtsp://[user:pass@]{address}:{port}[/{path}][?name=...]
  *   rtmp://{address}:{port}[/{path}][?user=...&amp;pass=...][?name=...]
  *   srt://{address}:{port}?streamid={read|publish}:{path}[:{user}:{pass}][&amp;passphrase=...][&amp;name=...]
  * </pre>
@@ -30,7 +30,9 @@ import java.net.URLDecoder;
  *
  * <p>Credentials sit in a different place per protocol because that is where MediaMTX
  * expects them — userinfo for RTSP, query parameters for RTMP, extra colon-separated
- * stream-id fields for SRT. They are URL-decoded here.</p>
+ * stream-id fields for SRT. They are URL-decoded here. A password typed into the URL
+ * without encoding ({@code rtsp://user:p#ss@host/path}) is accepted too: the userinfo is
+ * re-encoded before parsing (see {@link UrlUserInfo}).</p>
  */
 public final class StreamUrlParser {
 
@@ -68,7 +70,7 @@ public final class StreamUrlParser {
 
         URI uri;
         try {
-            uri = new URI(raw.trim());
+            uri = new URI(UrlUserInfo.normalize(raw.trim()));
         } catch (Exception e) {
             throw new IllegalArgumentException("Not a URI: " + e.getMessage());
         }
@@ -97,8 +99,9 @@ public final class StreamUrlParser {
                 String rawUserInfo = uri.getRawUserInfo();
                 if (rawUserInfo != null && !rawUserInfo.isEmpty()) {
                     int colon = rawUserInfo.indexOf(':');
-                    username = urlDecode(colon >= 0 ? rawUserInfo.substring(0, colon) : rawUserInfo);
-                    password = colon >= 0 ? urlDecode(rawUserInfo.substring(colon + 1)) : null;
+                    // Percent-decoding only: '+' is a literal plus in userinfo, not a space.
+                    username = UrlUserInfo.decode(colon >= 0 ? rawUserInfo.substring(0, colon) : rawUserInfo);
+                    password = colon >= 0 ? UrlUserInfo.decode(rawUserInfo.substring(colon + 1)) : null;
                 } else {
                     username = queryParam(uri.getRawQuery(), "user");
                     password = queryParam(uri.getRawQuery(), "pass");
@@ -124,12 +127,14 @@ public final class StreamUrlParser {
                 String path = null, username = null, password = null;
                 if (streamId != null) {
                     String[] parts = streamId.split(":", -1);
+                    // The stream id is one query value whose parts are separated by ':';
+                    // '+' inside a part is literal (decoded with UrlUserInfo, not as a form).
                     if (parts.length == 1) {
-                        path = urlDecode(parts[0]);    // bare path, no direction tag
+                        path = UrlUserInfo.decode(parts[0]);    // bare path, no direction tag
                     } else {
-                        path = urlDecode(parts[1]);
-                        if (parts.length > 2) username = urlDecode(parts[2]);
-                        if (parts.length > 3) password = urlDecode(parts[3]);
+                        path = UrlUserInfo.decode(parts[1]);
+                        if (parts.length > 2) username = UrlUserInfo.decode(parts[2]);
+                        if (parts.length > 3) password = UrlUserInfo.decode(parts[3]);
                     }
                 }
                 return new Parsed(MediaServerConfig.PushProtocol.SRT, host, port,

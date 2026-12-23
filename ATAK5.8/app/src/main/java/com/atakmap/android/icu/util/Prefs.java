@@ -32,19 +32,37 @@ import static com.atakmap.android.icu.util.PrefKeys.*;
  *
  * <p>All reads are type-tolerant (see {@link PrefReader}) because imported values
  * carry whatever type the {@code .pref} file declared.</p>
+ *
+ * <p>Secrets ({@link #SECRET_KEYS}) are stored encrypted with a device-bound key (see
+ * {@link SecretStore}). A plaintext value — as a {@code .pref} import writes it — is
+ * accepted on load and re-saved encrypted.</p>
  */
 public final class Prefs {
 
     static final String DEFAULT_NET_CAMERA_URL = "rtsp://172.20.1.1:554/stream1";
 
+    /** Keys whose values are secrets, or may embed one (a camera URL with a login). */
+    static final String[] SECRET_KEYS = {
+            PASSWORD, SRT_PASSPHRASE, NET_CAMERA_URL, LAN_VIEWER_PASS
+    };
+
     private Prefs() {}
 
     public static void load(Context ctx, MediaServerConfig srv, EncoderConfig enc) {
-        PrefReader r = reader(ctx);
+        load(reader(ctx), deviceCallsign(), srv, enc);
+        encryptPlaintextSecrets(ctx);
+    }
 
+    /**
+     * Fills {@code srv}/{@code enc} from stored values. Split from {@link #load(Context,
+     * MediaServerConfig, EncoderConfig)} so what a {@code .pref} import provisions can be
+     * checked on the JVM without a Context.
+     *
+     * @param callsign the operator's callsign, or null if unknown
+     */
+    static void load(PrefReader r, String callsign, MediaServerConfig srv, EncoderConfig enc) {
         // Default the alias + stream path to the operator's callsign so two operators on
         // default settings don't collide on the same server path (e.g. both "icu").
-        String callsign = deviceCallsign();
         String defAlias = (callsign != null) ? callsign : "VIDEO_1";
         String defPath  = (callsign != null) ? pathSafe(callsign) : "icu";
 
@@ -60,23 +78,47 @@ public final class Prefs {
             if ("icu".equals(srv.streamPath)) srv.streamPath = defPath;
         }
         srv.username   = r.getString(USERNAME, "");
-        srv.password   = r.getString(PASSWORD, "");
+        srv.password   = SecretStore.decrypt(r.getString(PASSWORD, ""));
         srv.pushProtocol = r.getEnum(PUSH_PROTOCOL, MediaServerConfig.PushProtocol.class,
                 MediaServerConfig.PushProtocol.RTSP);
         // A provisioned protocol without a port gets that protocol's default port.
         srv.serverPort = r.getInt(SERVER_PORT, srv.pushProtocol.defaultPort);
-        srv.srtPassphrase = r.getString(SRT_PASSPHRASE, "");
+        srv.srtPassphrase = SecretStore.decrypt(r.getString(SRT_PASSPHRASE, ""));
         srv.feedUuid   = r.getString(FEED_UUID, "");
 
         enc.showStatusWidget = r.getBoolean(SHOW_STATUS_WIDGET, true);
         enc.streamWithScreenOff = r.getBoolean(STREAM_SCREEN_OFF, false);
+        enc.powerDoublePress = r.getBoolean(POWER_DOUBLE_PRESS, false);
         enc.fovRefreshSec  = Math.max(1, r.getInt(FOV_REFRESH_SEC, 3));
         enc.fovRangeM      = Math.max(1, r.getInt(FOV_RANGE_M, 100));
         enc.recordHeight   = r.getInt(RECORD_HEIGHT, 0);
         enc.recordFps      = r.getInt(RECORD_FPS, 0);
-        enc.networkCameraUrl = r.getString(NET_CAMERA_URL, DEFAULT_NET_CAMERA_URL).trim();
+        enc.networkCameraUrl = SecretStore.decrypt(
+                r.getString(NET_CAMERA_URL, DEFAULT_NET_CAMERA_URL)).trim();
+        enc.recordToGallery = r.getBoolean(RECORD_TO_GALLERY, false);
+        enc.lanViewerUser  = r.getString(LAN_VIEWER_USERNAME, "").trim();
+        enc.lanViewerPass  = SecretStore.decrypt(r.getString(LAN_VIEWER_PASS, ""));
+        enc.lanAllowCellular = r.getBoolean(LAN_ALLOW_CELLULAR, false);
 
         loadProfileInto(r, srv.destination, enc);
+    }
+
+    /** Re-save any secret that is still plaintext (e.g. just provisioned by a .pref). */
+    private static void encryptPlaintextSecrets(Context ctx) {
+        SharedPreferences sp = prefs(ctx);
+        SharedPreferences.Editor e = null;
+        for (String k : SECRET_KEYS) {
+            Object v;
+            try { v = sp.getAll().get(k); } catch (RuntimeException ex) { continue; }
+            if (!(v instanceof String)) continue;
+            String plain = (String) v;
+            if (plain.isEmpty() || SecretStore.isEncrypted(plain)) continue;
+            String enc = SecretStore.encrypt(plain);
+            if (enc.equals(plain)) continue;     // keystore unavailable: leave as is
+            if (e == null) e = sp.edit();
+            e.putString(k, enc);
+        }
+        if (e != null) e.commit();
     }
 
     /** The capture/encode profile saved for {@code dest} (globals left at defaults). */
@@ -113,19 +155,24 @@ public final class Prefs {
                 .putString(SERVER_HOST, srv.host == null ? "" : srv.host.trim())
                 .putString(STREAM_PATH, nz(srv.streamPath, "icu"))
                 .putString(USERNAME, srv.username == null ? "" : srv.username)
-                .putString(PASSWORD, srv.password == null ? "" : srv.password)
+                .putString(PASSWORD, SecretStore.encrypt(srv.password))
                 .putInt(SERVER_PORT, srv.serverPort)
-                .putString(SRT_PASSPHRASE, srv.srtPassphrase == null ? "" : srv.srtPassphrase)
+                .putString(SRT_PASSPHRASE, SecretStore.encrypt(srv.srtPassphrase))
                 .putString(FEED_UUID, srv.feedUuid == null ? "" : srv.feedUuid)
                 .putString(PUSH_PROTOCOL, srv.pushProtocol.name())
                 .putBoolean(SHOW_STATUS_WIDGET, enc.showStatusWidget)
                 .putBoolean(STREAM_SCREEN_OFF, enc.streamWithScreenOff)
+                .putBoolean(POWER_DOUBLE_PRESS, enc.powerDoublePress)
                 .putInt(FOV_REFRESH_SEC, enc.fovRefreshSec)
                 .putInt(FOV_RANGE_M, enc.fovRangeM)
                 .putInt(RECORD_HEIGHT, enc.recordHeight)
                 .putInt(RECORD_FPS, enc.recordFps)
-                .putString(NET_CAMERA_URL,
-                        enc.networkCameraUrl == null ? "" : enc.networkCameraUrl.trim());
+                .putString(NET_CAMERA_URL, SecretStore.encrypt(
+                        enc.networkCameraUrl == null ? "" : enc.networkCameraUrl.trim()))
+                .putBoolean(RECORD_TO_GALLERY, enc.recordToGallery)
+                .putString(LAN_VIEWER_USERNAME, enc.lanViewerUser == null ? "" : enc.lanViewerUser.trim())
+                .putString(LAN_VIEWER_PASS, SecretStore.encrypt(enc.lanViewerPass))
+                .putBoolean(LAN_ALLOW_CELLULAR, enc.lanAllowCellular);
         putProfile(e, srv.destination, enc);
         e.commit();
     }
@@ -162,11 +209,26 @@ public final class Prefs {
                 + "|" + srv.username + "|" + srv.password + "|" + srv.serverPort
                 + "|" + srv.srtPassphrase + "|" + srv.feedUuid + "|" + srv.pushProtocol
                 + "|" + enc.showStatusWidget + "|" + enc.streamWithScreenOff
+                + "|" + enc.powerDoublePress
                 + "|" + enc.fovRefreshSec + "|" + enc.fovRangeM
                 + "|" + enc.recordHeight + "|" + enc.recordFps + "|" + enc.networkCameraUrl
                 + "|" + enc.resolution + "|" + enc.fps + "|" + enc.bitrateKbps
                 + "|" + enc.useFrontCamera + "|" + enc.cameraId + "|" + enc.rotationDegrees
-                + "|" + enc.gopSeconds + "|" + enc.streamAudio;
+                + "|" + enc.gopSeconds + "|" + enc.streamAudio
+                + "|" + enc.recordToGallery + "|" + enc.lanViewerUser + "|" + enc.lanViewerPass
+                + "|" + enc.lanAllowCellular;
+    }
+
+    /**
+     * Everything that decides <b>where</b> a broadcast goes and who can reach it. When a
+     * {@code .pref} import changes any of it mid-broadcast, the broadcast stops instead
+     * of silently following the file to a new destination.
+     */
+    public static String targetSnapshot(MediaServerConfig srv, EncoderConfig enc) {
+        return srv.destination + "|" + srv.pushProtocol + "|" + srv.host + "|" + srv.serverPort
+                + "|" + srv.streamPath + "|" + srv.username + "|" + srv.password
+                + "|" + srv.srtPassphrase + "|" + enc.cameraId + "|" + enc.networkCameraUrl
+                + "|" + enc.lanViewerUser + "|" + enc.lanViewerPass + "|" + enc.lanAllowCellular;
     }
 
     /** {@code P720}, {@code 720p} and {@code 720} all mean 720p; unknown → 720p. */

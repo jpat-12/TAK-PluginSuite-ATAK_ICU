@@ -77,6 +77,13 @@ public class EncoderConfig {
     public boolean streamWithScreenOff = false;
 
     /**
+     * Double-press the power button to start/stop the broadcast, confirmed by a
+     * vibration. Opt-in (default false): it competes with Android's own power-button
+     * gestures. See ICUVideoDropDownReceiver#onPowerDoublePress.
+     */
+    public boolean powerDoublePress = false;
+
+    /**
      * Local-recording quality override — record at a different (usually higher) quality
      * than the stream, e.g. stream 720p15 over a constrained link but keep a 1080p30
      * file. 0 = record the broadcast stream as-is (no second encoder, the original
@@ -100,6 +107,28 @@ public class EncoderConfig {
      */
     public int fovRangeM = 100;
 
+    /**
+     * Optional viewer login for the on-device (LAN) RTSP server. Empty user = open, the
+     * long-standing behaviour. When set, viewers must authenticate with RTSP Digest; the
+     * credentials are never put in CoT, so each viewer enters them in their own player.
+     */
+    public String lanViewerUser = "";
+    public String lanViewerPass = "";
+
+    /**
+     * Let the on-device RTSP server accept viewers arriving over mobile data. Off by
+     * default: the LAN stream is for the local network or mesh, and a cellular address
+     * (IPv6 especially) can be reachable from the internet.
+     */
+    public boolean lanAllowCellular = false;
+
+    /**
+     * Save recordings to the shared gallery (DCIM, media-scanned) instead of the plugin's
+     * private storage. Off by default so footage isn't exposed to every app with media
+     * access, or synced off the device by a gallery backup.
+     */
+    public boolean recordToGallery = false;
+
     /** A field-by-field copy, so a caller can adjust one run's config (e.g. a preview
      *  with audio off) without touching the operator's saved settings. */
     public EncoderConfig copy() {
@@ -117,10 +146,15 @@ public class EncoderConfig {
         c.showStatusWidget = showStatusWidget;
         c.streamAudio     = streamAudio;
         c.streamWithScreenOff = streamWithScreenOff;
+        c.powerDoublePress = powerDoublePress;
         c.recordHeight    = recordHeight;
         c.recordFps       = recordFps;
         c.fovRefreshSec   = fovRefreshSec;
         c.fovRangeM       = fovRangeM;
+        c.lanViewerUser   = lanViewerUser;
+        c.lanViewerPass   = lanViewerPass;
+        c.lanAllowCellular = lanAllowCellular;
+        c.recordToGallery = recordToGallery;
         return c;
     }
 }

@@ -65,27 +65,24 @@ public class MediaServerConfig {
     }
 
     /**
-     * The URL published to the TAK Server Video Feed Manager for <b>viewers</b>. Unlike
-     * {@link #viewUrl()}, this embeds credentials as RFC 3986 userinfo and (for RTSP) the
-     * ATAK {@code ?tcp} transport hint — matching the TAK ConnectionEntry format ATAK's
-     * video player expects, e.g. {@code rtsp://user:pass@host:8554/path?tcp}. A viewer
-     * needs the credentials inline because MediaMTX also requires auth to read, and
-     * {@code ?tcp} forces reliable RTSP-interleaved delivery instead of UDP.
+     * The URL shared with <b>viewers</b>: the self-marker {@code <__video>} detail and the
+     * TAK Server Video Feed Manager. For RTSP it adds ATAK's {@code ?tcp} hint, which forces
+     * reliable RTSP-interleaved delivery instead of UDP.
+     *
+     * <p>It never carries the publish credentials. Those would go to every PLI recipient
+     * and every user of the feed list. A media server that also requires auth to read
+     * should be given separate read-only viewer credentials, entered by each viewer in
+     * their own video player.</p>
      */
     public String feedViewUrl() {
-        String creds = userInfo();
+        String url;
         switch (pushProtocol) {
-            case RTSP: return "rtsp://" + creds + host + ":" + serverPort + "/" + streamPath + "?tcp";
-            case SRT:  return "srt://"  + host + ":" + serverPort + "?streamid=read:" + streamPath;
-            default:   return "rtmp://" + creds + host + ":" + serverPort + "/" + streamPath;
+            case RTSP: url = "rtsp://" + host + ":" + serverPort + "/" + streamPath + "?tcp"; break;
+            case SRT:  url = "srt://"  + host + ":" + serverPort + "?streamid=read:" + streamPath; break;
+            default:   url = "rtmp://" + host + ":" + serverPort + "/" + streamPath; break;
         }
-    }
-
-    /** Credentials as URL userinfo ({@code user:pass@}) or {@code ""} when no username is
-     *  set. Shown verbatim (no percent-encoding) to match the TAK ConnectionEntry format. */
-    public String userInfo() {
-        if (username == null || username.trim().isEmpty()) return "";
-        return username.trim() + ":" + (password == null ? "" : password) + "@";
+        // Defense in depth: a host or path pasted with credentials in it stays private too.
+        return com.atakmap.android.icu.util.UrlRedactor.stripCredentials(url);
     }
 
     public String protocolName() { return pushProtocol.name(); }

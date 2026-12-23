@@ -5,6 +5,7 @@ import android.os.Looper;
 
 import com.atakmap.android.cot.CotMapComponent;
 import com.atakmap.android.cot.detail.SensorDetailHandler;
+import com.atakmap.android.icu.util.UrlRedactor;
 import com.atakmap.android.maps.MapGroup;
 import com.atakmap.android.maps.MapItem;
 import com.atakmap.android.maps.MapView;
@@ -69,13 +70,15 @@ public final class SelfMarkerFov {
      * peers within one FOV refresh interval rather than never.</p>
      */
     public void setUrl(String videoUrl) {
+        videoUrl = UrlRedactor.stripCredentials(videoUrl);
         if (videoUrl == null || videoUrl.equals(url)) return;
         Log.d(TAG, "advertised feed URL updated: " + url + " -> " + videoUrl);
         this.url = videoUrl;
     }
 
     public void start(String videoUrl, String alias, int refreshSec, int rangeMeters) {
-        this.url = videoUrl;
+        // Rides out on every self PLI — never let credentials go with it.
+        this.url = UrlRedactor.stripCredentials(videoUrl);
         this.outboundMs = Math.max(1, refreshSec) * 1000L;   // clamp to >= 1s
         this.rangeM = Math.max(1, rangeMeters);              // clamp to >= 1m
         String callsign = callsign();
@@ -96,7 +99,7 @@ public final class SelfMarkerFov {
         // hand-written metadata). Re-enabled to test whether this alone corrupts
         // "lock on self" or whether the earlier manual sensorFov writes were the cause.
         handler.post(localTick);
-        Log.d(TAG, "self CoT FOV+video on: " + videoUrl);
+        Log.d(TAG, "self CoT FOV+video on: " + url);
     }
 
     public void stop() {
@@ -237,9 +240,8 @@ public final class SelfMarkerFov {
         try {
             URI u = URI.create(url);
             if (u.getScheme() != null) protocol = u.getScheme().toLowerCase();
-            // Keep the userinfo in the address (user:pass@host) so the viewer authenticates.
-            if (u.getHost() != null)
-                address = (u.getUserInfo() != null ? u.getUserInfo() + "@" : "") + u.getHost();
+            // Host only: credentials are never shared in the PLI (see UrlRedactor).
+            if (u.getHost() != null)   address  = u.getHost();
             if (u.getPort() > 0)       port     = u.getPort();
             if (u.getPath() != null)   path     = u.getPath();
             tcp = "tcp".equalsIgnoreCase(u.getQuery());   // ?tcp → reliable RTSP-interleaved

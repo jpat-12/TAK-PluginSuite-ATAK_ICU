@@ -2,7 +2,7 @@ package com.atakmap.android.icu.serve.p2p;
 
 import android.content.Context;
 
-import com.atakmap.coremap.log.Log;
+import com.atakmap.android.icu.util.Log;
 
 import org.webrtc.PeerConnectionFactory;
 
