@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.3.5 — 2026-12-23
+
+### ATAK-ICU, all trees
+- **The map button has a new icon**: a white video camera in a thin ring, made to match
+  ATAK's compass and zoom buttons. It replaces the shrunken app logo.
+- **The button is the right size and lined up.** ATAK enlarges widget icons by its overlay
+  scaling setting but not their positions, so the old icon came out too big and off-centre,
+  with the status dot on top of the lens. The button now sits centred under the zoom control.
+- The dot (red when idle, green when streaming) and the "LIVE" label work as before.
+- If you have dragged the button somewhere, it stays there.
+
 ## 3.3.4 — 2026-12-22
 
 ### ATAK-ICU, all trees
