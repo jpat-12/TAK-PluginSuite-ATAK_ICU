@@ -100,6 +100,9 @@ public final class ArmedLink {
         if (service != null) sendPanelLive();
     }
 
+    /** Take over the stream the panel just stopped. Works only while armed. */
+    public void startStream() { if (service != null) send(ArmedLinkService.MSG_START, null); }
+
     public void stopStream() { if (service != null) send(ArmedLinkService.MSG_STOP, null); }
 
     /** Off means off: nothing keeps the plugin's own process running. */

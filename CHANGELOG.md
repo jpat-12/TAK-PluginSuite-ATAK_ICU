@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.3.4 — 2026-12-22
+
+### ATAK-ICU, all trees
+- **A panel broadcast can now carry on with the screen off.** Android takes the phone's
+  camera from ATAK about 5 seconds after the screen goes off, so **Keep streaming when
+  screen off** could never work alone. With **Power button start/stop** armed, ICU's own
+  service now takes the stream over, with a short gap. It keeps going after the screen
+  comes back on. As with any power-button stream, it has no KLV and stops a recording.
+- Not armed: the screen no longer times out during a phone-camera broadcast, and if you
+  turn it off yourself the panel says why the stream stopped.
+- **The status dot on the map badge could not be saved at start-up**, so it was missing.
+- The hand-over is not yet tested on a phone.
+
 ## WinTAK-ICU 1.0.1 — 2026-12-22
 
 The ATAK trees are unchanged.
