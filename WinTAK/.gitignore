@@ -2,7 +2,7 @@
 bin/
 obj/
 
-# WinTAK SDK DLLs (copy from D:\Apps\ via copy-libs.ps1)
+# WinTAK SDK DLLs
 libs/
 
 # Visual Studio

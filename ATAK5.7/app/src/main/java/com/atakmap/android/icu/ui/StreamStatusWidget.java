@@ -4,11 +4,12 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
+import android.graphics.BlurMaskFilter;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Typeface;
-import android.text.TextPaint;
+import android.graphics.drawable.Drawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.MotionEvent;
@@ -30,13 +31,14 @@ import com.atakmap.android.widgets.TextWidget;
 import com.atakmap.coremap.log.Log;
 import com.atakmap.coremap.maps.assets.Icon;
 import com.atakmap.map.AtakMapView;
+import com.atakmap.map.opengl.GLRenderGlobals;
 
 import java.io.File;
 import java.io.FileOutputStream;
 
 /**
- * Persistent map-anchored status indicator — the plugin icon with a small red/green
- * dot badge and a pulsing "LIVE" label while streaming, mirroring ATAK's built-in
+ * Persistent map-anchored status indicator — a camera button in the style of ATAK's own
+ * map controls, with a small red/green status dot and a pulsing "LIVE" label while streaming, mirroring ATAK's built-in
  * "Display Connection Widget" (Settings › Network Preferences › Network Connection
  * Preferences). Lives in the plugin's own {@link LayoutWidget} (owned by
  * {@code ICUVideoMapComponent}, an {@code AbstractWidgetMapComponent}), so it renders
@@ -53,11 +55,16 @@ public class StreamStatusWidget implements AtakMapView.OnMapViewResizedListener 
 
     private static final String TAG = "ICU.StreamStatusWidget";
 
-    private static final float ICON_DP     = 40f;
-    private static final float DOT_DP      = 14f;
-    private static final float GAP_DP      = 6f;
-    private static final float MARGIN_X_DP = 16f;
-    private static final float LABEL_RESERVE_DP = 26f; // vertical room to keep "LIVE" on-screen
+    // Same box as ATAK's nav buttons. The ring in ic_map_button fills the middle 32dp of it,
+    // so distances below are measured from the box, not from the ring.
+    private static final float ICON_DP       = 48f;
+    private static final float DOT_CENTER_DP = 34.8f; // on the ring, lower right
+    private static final float DOT_RADIUS_DP = 4.5f;
+    private static final float SHADOW_DP     = 1.5f;
+    private static final float LABEL_TOP_DP  = 43f;   // just under the ring
+    private static final float LABEL_TEXT_DP = 10f;
+    private static final float MARGIN_X_DP   = 16f;
+    private static final float LABEL_RESERVE_DP = 14f; // vertical room to keep "LIVE" on-screen
 
     private static final String PREFS_NAME  = "icu_status_widget";
     private static final String KEY_USER_POSITIONED = "user_positioned";
@@ -73,20 +80,20 @@ public class StreamStatusWidget implements AtakMapView.OnMapViewResizedListener 
     private final MapView mapView;
     private final LayoutWidget rootLayout;
     private final MarkerIconWidget iconWidget = new MarkerIconWidget();
-    private final MarkerIconWidget dotWidget  = new MarkerIconWidget();
     private final TextWidget liveText;
     private final SharedPreferences prefs;
 
-    private final Icon dotGreen;
-    private final Icon dotRed;
+    private final Bitmap idleImage;
+    private final Bitmap liveImage;
+    private Icon idleIcon;
+    private Icon liveIcon;
+    // ATAK's overlay scaling that the icons and label were last sized for.
+    private float builtScale;
 
     private final float density;
     private final float iconPx;
-    private final float dotPx;
-    private final float gapPx;
     private final float marginXPx;
     private final float labelReservePx;
-    private final float liveTextWidthPx;
 
     private boolean streaming;
     private boolean userPositioned;
@@ -120,8 +127,6 @@ public class StreamStatusWidget implements AtakMapView.OnMapViewResizedListener 
 
         density        = mapView.getContext().getResources().getDisplayMetrics().density;
         iconPx         = ICON_DP * density;
-        dotPx          = DOT_DP * density;
-        gapPx          = GAP_DP * density;
         marginXPx      = MARGIN_X_DP * density;
         labelReservePx = LABEL_RESERVE_DP * density;
 
@@ -134,48 +139,17 @@ public class StreamStatusWidget implements AtakMapView.OnMapViewResizedListener 
         customX = prefs.getFloat(KEY_X, 0f);
         customY = prefs.getFloat(KEY_Y, 0f);
 
-        // Must pair the plugin's own R with the plugin's own package name — pairing it
-        // with the host ATAK app's package (mapView.getContext()) resolves to the wrong
-        // resources.arsc and silently fails to load (blank/invisible icon).
-        String imageUri = "android.resource://" + pluginContext.getPackageName()
-                + "/" + R.drawable.ic_launcher;
-        Icon pluginIcon = new Icon.Builder()
-                .setAnchor(0, 0)
-                .setColor(Icon.STATE_DEFAULT, Color.WHITE)
-                .setSize((int) iconPx, (int) iconPx)
-                .setImageUri(Icon.STATE_DEFAULT, imageUri)
-                .build();
-        iconWidget.setIcon(pluginIcon);
+        idleImage = drawButton(pluginContext, 0xFFE74C3C);
+        liveImage = drawButton(pluginContext, 0xFF2ECC71);
 
-        // The icon bitmap alone is a small tap target on a high-density screen, so pad
-        // the hit box well past it — sideways and above by ~12dp, and downward across
-        // the status dot and the "LIVE" label, which read as part of the button. Must
-        // come after setIcon(), which resets the bounds to exactly the bitmap.
-        int hitPad = Math.round(12 * density);
-        iconWidget.setMarkerHitBounds(-hitPad, -hitPad,
-                Math.round(iconPx) + hitPad, Math.round(iconPx + labelReservePx) + hitPad);
-
-        dotGreen = buildDotIcon(pluginContext, 0xFF2ECC71, "icu_status_dot_green.png");
-        dotRed   = buildDotIcon(pluginContext, 0xFFE74C3C, "icu_status_dot_red.png");
-        dotWidget.setIcon(dotRed);
-        // The dot and label sit above the icon in the widget stack; if they're touchable
-        // they swallow taps on the icon's corner/label area without doing anything.
-        // (liveText gets the same treatment right after it's constructed below.)
-        dotWidget.setTouchable(false);
-
-        int liveTextSizePx = Math.round(10 * density);
-        liveText = new TextWidget("LIVE",
-                new MapTextFormat(Typeface.DEFAULT_BOLD, liveTextSizePx));
+        liveText = new TextWidget("LIVE");
         liveText.setColor(0xFF000000 | LIVE_TEXT_RGB);
-        // TextWidget doesn't expose measured width, so measure the same font ourselves
-        // to horizontally center the label under the icon.
-        TextPaint measure = new TextPaint();
-        measure.setTypeface(Typeface.DEFAULT_BOLD);
-        measure.setTextSize(liveTextSizePx);
-        liveTextWidthPx = measure.measureText("LIVE");
         liveText.setBackground(TextWidget.TRANSLUCENT_BLACK);
         liveText.setVisible(false);
+        // The label overlaps the button's hit box; touchable, it would swallow taps there.
         liveText.setTouchable(false);
+
+        applyOverlayScale();
 
         // Tap = open the plugin pane. Long-press-and-drag = relocate the whole badge.
         iconWidget.addOnClickListener(new MapWidget.OnClickListener() {
@@ -223,7 +197,6 @@ public class StreamStatusWidget implements AtakMapView.OnMapViewResizedListener 
         });
 
         rootLayout.addWidget(iconWidget);
-        rootLayout.addWidget(dotWidget);
         rootLayout.addWidget(liveText);
         mapView.addOnMapViewResizedListener(this);
         // Re-sync if the zoom button moves for a reason other than a map resize
@@ -243,19 +216,17 @@ public class StreamStatusWidget implements AtakMapView.OnMapViewResizedListener 
         enabled = on;
         if (on) {
             rootLayout.addWidget(iconWidget);
-            rootLayout.addWidget(dotWidget);
             rootLayout.addWidget(liveText);
             mapView.post(this::relayout);
         } else {
             rootLayout.removeWidget(iconWidget);
-            rootLayout.removeWidget(dotWidget);
             rootLayout.removeWidget(liveText);
         }
     }
 
     public void setStreaming(boolean streaming) {
         this.streaming = streaming;
-        dotWidget.setIcon(streaming ? dotGreen : dotRed);
+        showIcon();
         liveText.setVisible(streaming);
         pulseHandler.removeCallbacks(pulseTick);
         if (streaming) {
@@ -271,7 +242,6 @@ public class StreamStatusWidget implements AtakMapView.OnMapViewResizedListener 
         mapView.removeOnMapViewResizedListener(this);
         NavView.getInstance().getViewTreeObserver().removeOnGlobalLayoutListener(navLayoutListener);
         rootLayout.removeWidget(iconWidget);
-        rootLayout.removeWidget(dotWidget);
         rootLayout.removeWidget(liveText);
     }
 
@@ -280,7 +250,36 @@ public class StreamStatusWidget implements AtakMapView.OnMapViewResizedListener 
         relayout();
     }
 
+    /**
+     * ATAK multiplies widget icon sizes, hit boxes and text by its overlay scaling setting, but
+     * not widget positions. Divide it out, so that the badge keeps the size of the nav buttons
+     * beside it and its parts stay lined up. Rebuilds only when the setting has changed.
+     */
+    private void applyOverlayScale() {
+        float scale = GLRenderGlobals.getRelativeScaling();
+        if (scale <= 0f || scale == builtScale) return;
+        builtScale = scale;
+
+        int size = Math.round(iconPx / scale);
+        idleIcon = toIcon(idleImage, "icu_map_button_idle.png", size);
+        liveIcon = toIcon(liveImage, "icu_map_button_live.png", size);
+        showIcon();
+
+        int textSize = Math.max(1, Math.round(LABEL_TEXT_DP * density / scale));
+        liveText.setTextFormat(new MapTextFormat(Typeface.DEFAULT_BOLD, textSize));
+    }
+
+    private void showIcon() {
+        iconWidget.setIcon(streaming ? liveIcon : idleIcon);
+        // Take taps on the "LIVE" label too, which reads as part of the button. Must come
+        // after setIcon(), which resets the bounds to exactly the bitmap.
+        int side = Math.round(iconPx / builtScale);
+        iconWidget.setMarkerHitBounds(0, 0, side,
+                Math.round((iconPx + labelReservePx) / builtScale));
+    }
+
     private void relayout() {
+        applyOverlayScale();
         float x, y;
         if (userPositioned) {
             x = clamp(customX, 0, mapView.getWidth() - iconPx);
@@ -292,9 +291,10 @@ public class StreamStatusWidget implements AtakMapView.OnMapViewResizedListener 
                 mapView.getLocationOnScreen(mapLoc);
                 int[] zoomLoc = new int[2];
                 zoomButton.getLocationOnScreen(zoomLoc);
-                // Same left edge as the zoom control, stacked directly beneath it.
-                x = zoomLoc[0] - mapLoc[0];
-                y = (zoomLoc[1] - mapLoc[1]) + zoomButton.getHeight() + gapPx;
+                // Centered under the zoom control. Both boxes have built-in padding, so
+                // touching boxes give the same spacing as ATAK's own buttons.
+                x = zoomLoc[0] - mapLoc[0] + (zoomButton.getWidth() - iconPx) / 2f;
+                y = (zoomLoc[1] - mapLoc[1]) + zoomButton.getHeight();
             } else {
                 // Zoom control not found (disabled, or NavView not laid out yet) — fall
                 // back to a reasonable left-edge, vertically-centered position.
@@ -307,8 +307,9 @@ public class StreamStatusWidget implements AtakMapView.OnMapViewResizedListener 
 
     private void placeAt(float x, float y) {
         iconWidget.setPoint(x, y);
-        dotWidget.setPoint(x + iconPx - dotPx * 0.6f, y + iconPx - dotPx * 0.6f);
-        liveText.setPoint(x + iconPx / 2f - liveTextWidthPx / 2f, y + iconPx + gapPx);
+        // Center the whole label: ATAK pads the text inside its background.
+        float labelWidth = liveText.getSize(true, false)[0];
+        liveText.setPoint(x + (iconPx - labelWidth) / 2f, y + LABEL_TOP_DP * density);
     }
 
     private static float clamp(float v, float min, float max) {
@@ -329,31 +330,53 @@ public class StreamStatusWidget implements AtakMapView.OnMapViewResizedListener 
         return null;
     }
 
-    /** Draws a small filled+outlined circle once and caches it as a PNG (file:// Icon URI). */
-    private Icon buildDotIcon(Context pluginContext, int argbColor, String cacheFileName) {
-        int size = Math.round(dotPx);
-        Bitmap bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
-        Canvas canvas = new Canvas(bmp);
-        float cx = size / 2f;
-        float cy = size / 2f;
-        float radius = size / 2f - density; // leave room for the outline stroke
+    /** Draws the button at its exact on-screen size: soft shadow, camera in a ring, status dot. */
+    private Bitmap drawButton(Context pluginContext, int dotColor) {
+        int size = Math.round(iconPx);
+        Bitmap art = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Drawable button = pluginContext.getDrawable(R.drawable.ic_map_button);
+        if (button != null) {
+            button.setBounds(0, 0, size, size);
+            button.draw(new Canvas(art));
+        }
 
+        Bitmap out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(out);
+
+        // White lines need the shadow to stay readable on snow, sand and light imagery.
+        Paint blur = new Paint();
+        blur.setMaskFilter(new BlurMaskFilter(SHADOW_DP * density, BlurMaskFilter.Blur.NORMAL));
+        int[] offset = new int[2];
+        Bitmap shadow = art.extractAlpha(blur, offset);
+        Paint black = new Paint();
+        black.setColor(Color.BLACK);
+        // Drawn twice, as ATAK does for its nav buttons, because one pass is too faint.
+        for (int i = 0; i < 2; i++) {
+            canvas.drawBitmap(shadow, offset[0], offset[1] + density * 0.5f, black);
+        }
+        canvas.drawBitmap(art, 0, 0, null);
+
+        float center = DOT_CENTER_DP * density;
         Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
-        fill.setColor(argbColor);
-        fill.setStyle(Paint.Style.FILL);
-        canvas.drawCircle(cx, cy, radius, fill);
+        fill.setColor(dotColor);
+        canvas.drawCircle(center, center, DOT_RADIUS_DP * density, fill);
 
-        Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
-        stroke.setColor(Color.WHITE);
-        stroke.setStyle(Paint.Style.STROKE);
-        stroke.setStrokeWidth(density);
-        canvas.drawCircle(cx, cy, radius, stroke);
+        Paint outline = new Paint(Paint.ANTI_ALIAS_FLAG);
+        outline.setColor(Color.WHITE);
+        outline.setStyle(Paint.Style.STROKE);
+        outline.setStrokeWidth(1.2f * density);
+        canvas.drawCircle(center, center, DOT_RADIUS_DP * density, outline);
+        return out;
+    }
 
-        File out = new File(pluginContext.getCacheDir(), cacheFileName);
+    /** Saves the image as a PNG, because ATAK loads widget icons only by address. */
+    private Icon toIcon(Bitmap image, String cacheFileName, int size) {
+        // ATAK's cache folder: this runs in ATAK's process, which can't write to the plugin's.
+        File out = new File(mapView.getContext().getCacheDir(), cacheFileName);
         try (FileOutputStream os = new FileOutputStream(out)) {
-            bmp.compress(Bitmap.CompressFormat.PNG, 100, os);
+            image.compress(Bitmap.CompressFormat.PNG, 100, os);
         } catch (Exception e) {
-            Log.w(TAG, "buildDotIcon: failed writing " + cacheFileName, e);
+            Log.w(TAG, "toIcon: failed writing " + cacheFileName, e);
         }
 
         return new Icon.Builder()

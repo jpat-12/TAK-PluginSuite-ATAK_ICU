@@ -1,5 +1,51 @@
 # Changelog
 
+## 3.3.6 — 2026-12-23
+
+### ATAK-ICU, all trees
+- The "LIVE" label is centred under the map button. It sat 8 pixels too far right.
+
+## 3.3.5 — 2026-12-23
+
+### ATAK-ICU, all trees
+- **The map button has a new icon**: a white video camera in a thin ring, made to match
+  ATAK's compass and zoom buttons. It replaces the shrunken app logo.
+- **The button is the right size and lined up.** ATAK enlarges widget icons by its overlay
+  scaling setting but not their positions, so the old icon came out too big and off-centre,
+  with the status dot on top of the lens. The button now sits centred under the zoom control.
+- The dot (red when idle, green when streaming) and the "LIVE" label work as before.
+- If you have dragged the button somewhere, it stays there.
+
+## 3.3.4 — 2026-12-22
+
+### ATAK-ICU, all trees
+- **A panel broadcast can now carry on with the screen off.** Android takes the phone's
+  camera from ATAK about 5 seconds after the screen goes off, so **Keep streaming when
+  screen off** could never work alone. With **Power button start/stop** armed, ICU's own
+  service now takes the stream over, with a short gap. It keeps going after the screen
+  comes back on. As with any power-button stream, it has no KLV and stops a recording.
+- Not armed: the screen no longer times out during a phone-camera broadcast, and if you
+  turn it off yourself the panel says why the stream stopped.
+- **The status dot on the map badge could not be saved at start-up**, so it was missing.
+- The hand-over is not yet tested on a phone.
+
+## WinTAK-ICU 1.0.1 — 2026-12-22
+
+The ATAK trees are unchanged.
+
+- **Marker position is right on every Windows language.** With a decimal-comma format such
+  as German, the marker CoT was sent with `38,8977` as a latitude, which is not valid.
+- **No marker at 0,0.** Before the first position, the camera marker was sent to everyone at
+  latitude 0, longitude 0. It now waits for a position, unless you are streaming.
+- **RTMPS can check the server's certificate** against a CA certificate chosen in Settings,
+  and says so when it is not checking. FFmpeg cannot do this over RTSPS.
+- **One build per WinTAK version** from the same source (`WinTakSdkVersion`, `WinTakDir`).
+  The fixed `D:\Apps` paths are gone.
+- **Release builds make the `.wpk`**, and can sign the plugin (`SignThumbprint`).
+- Tests for the marker, stream URLs and settings, and a server test sheet.
+- With this, WinTAK-ICU covers what the separate VideoStream plugin does. It shares the video
+  on a camera marker instead of a separate video event.
+
 ## 3.3.3 — 2026-12-22
 
 ### New ATAK-ICU 5.9 tree

@@ -96,6 +96,19 @@ namespace ICUVideoStreamer.Models
             get { string p = EffectiveProtocol; return p == "RTMPS" || p == "RTSPS"; }
         }
 
+        /// <summary>
+        /// CA certificate FFmpeg checks the server against, or null when none is set.
+        /// FFmpeg honours it for RTMPS; its RTSPS client does not pass TLS options on.
+        /// </summary>
+        public string TlsCaFile
+        {
+            get
+            {
+                string path = (CertificatePath ?? "").Trim();
+                return path.Length > 0 && IsEncryptedTransport ? path : null;
+            }
+        }
+
         /// <summary>The configured URL with its scheme matching <see cref="EffectiveProtocol"/>,
         /// so a URL typed as rtmp:// still goes out over TLS when "Use TLS" is on.</summary>
         public string EffectiveBaseUrl
@@ -260,6 +273,16 @@ namespace ICUVideoStreamer.Models
                 if (Array.IndexOf(ReservedTakPorts, u.Port) >= 0)
                     return "UDP port " + u.Port + " is used by TAK for CoT. Pick a different port "
                          + "for video (e.g. 5004).";
+            }
+
+            string ca = TlsCaFile;
+            if (ca != null)
+            {
+                string ext = Path.GetExtension(ca).ToLowerInvariant();
+                if (ext == ".p12" || ext == ".pfx")
+                    return "The certificate must be a PEM CA file (.pem/.crt/.cer), not " + ext + ".";
+                if (!File.Exists(ca))
+                    return "Certificate not found: " + ca;
             }
             return null;
         }

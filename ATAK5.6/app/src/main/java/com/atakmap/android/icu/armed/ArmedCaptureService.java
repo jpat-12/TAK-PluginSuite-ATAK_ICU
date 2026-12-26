@@ -105,6 +105,12 @@ public final class ArmedCaptureService extends Service {
         if (instance != null) instance.shutDown();
     }
 
+    /** Same as a double press, for a stream the panel hands over as the screen goes off. */
+    static void startStream() {
+        if (instance != null && ArmedState.armed && ArmedState.phase == ArmedState.Phase.IDLE)
+            instance.start();
+    }
+
     static void stopStream(String why) {
         if (instance != null && ArmedState.phase != ArmedState.Phase.IDLE) instance.stop(why, PULSE_STOPPED);
     }

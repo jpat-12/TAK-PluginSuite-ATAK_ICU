@@ -71,6 +71,20 @@ public class ArmedTest {
                 CallerPolicy.judge("com.atakmap.app.civ/bb", "com.atakmap.app.civ/aa"));
     }
 
+    @Test public void screenOffHandsThePhoneCameraToTheArmedService() {
+        assertTrue(ScreenOffPolicy.handOver(true, true, true));
+        assertFalse("not armed", ScreenOffPolicy.handOver(true, true, false));
+        assertFalse("USB or network camera", ScreenOffPolicy.handOver(true, false, true));
+        assertFalse("not allowed", ScreenOffPolicy.handOver(false, true, true));
+    }
+
+    @Test public void screenStaysOnWhenNothingCouldKeepStreaming() {
+        assertTrue("not armed", ScreenOffPolicy.keepScreenOn(true, true, false));
+        assertFalse(ScreenOffPolicy.keepScreenOn(true, true, true));
+        assertFalse("USB or network camera", ScreenOffPolicy.keepScreenOn(true, false, false));
+        assertTrue("not allowed", ScreenOffPolicy.keepScreenOn(false, true, true));
+    }
+
     @Test public void turningSoundOnNeedsArmingAgain() {
         assertTrue(ArmedState.needsArm(false, false, false, false));
         assertFalse(ArmedState.needsArm(true, false, false, false));

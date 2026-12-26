@@ -402,6 +402,10 @@ namespace ICUVideoStreamer
         /// </summary>
         private void SendSensorCot()
         {
+            // No position yet: a marker at 0,0 would put this camera in the Gulf of Guinea on
+            // every map. While streaming it is still sent, because it carries the video link.
+            if (_lat == 0 && _lon == 0 && !IsStreaming) return;
+
             var (uid, callsign) = GetSelfIdentity();
             // Append "-SENSOR" so this is a distinct map entity from the WinTAK
             // device dot.  ICU does the same by being a physically separate device

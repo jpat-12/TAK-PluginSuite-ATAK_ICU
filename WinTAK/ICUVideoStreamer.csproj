@@ -18,6 +18,26 @@
     <TargetFrameworkProfile />
   </PropertyGroup>
 
+  <!--
+    Release version, and the WinTAK version this build is for. WinTAK refuses a plugin whose
+    TakSdkVersion does not match it, so build once per WinTAK version, against that version's DLLs:
+      msbuild ICUVideoStreamer.sln -p:Configuration=Release -p:Platform=x64 -p:WinTakSdkVersion=5.7.0.<build> -p:WinTakDir="<that WinTAK>"
+  -->
+  <PropertyGroup>
+    <WpkVersion Condition="'$(WpkVersion)' == ''">1.0.1</WpkVersion>
+    <WinTakSdkVersion Condition="'$(WinTakSdkVersion)' == ''">5.6.0.151</WinTakSdkVersion>
+  </PropertyGroup>
+
+  <!-- Where WinTAK is installed: -p:WinTakDir="D:\path\to\WinTAK", or an environment variable. -->
+  <PropertyGroup>
+    <WinTakDir Condition="'$(WinTakDir)' == ''">C:\Program Files\WinTAK</WinTakDir>
+    <!-- DLLs in libs\ are used only for the default version, so a 5.7 build can't pick up 5.6 ones. -->
+    <WinTakLibDir Condition="'$(WinTakLibDir)' == '' And '$(WinTakSdkVersion)' == '5.6.0.151' And Exists('$(MSBuildProjectDirectory)\libs\WinTak.Framework.dll')">$(MSBuildProjectDirectory)\libs</WinTakLibDir>
+    <WinTakLibDir Condition="'$(WinTakLibDir)' == ''">$(WinTakDir)</WinTakLibDir>
+    <!-- Debug builds copy the plugin here. -->
+    <WinTakPluginDir Condition="'$(WinTakPluginDir)' == ''">$(WinTakDir)\Plugins\</WinTakPluginDir>
+  </PropertyGroup>
+
   <!-- WinTAK DLLs are AMD64 — must target x64 -->
   <PropertyGroup>
     <PlatformTarget>x64</PlatformTarget>
@@ -37,7 +57,8 @@
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
     <DebugType>pdbonly</DebugType>
     <Optimize>true</Optimize>
-    <OutputPath>bin\Release\</OutputPath>
+    <OutputPath Condition="'$(WinTakSdkVersion)' == '5.6.0.151'">bin\Release\</OutputPath>
+    <OutputPath Condition="'$(WinTakSdkVersion)' != '5.6.0.151'">bin\Release-$(WinTakSdkVersion)\</OutputPath>
     <DefineConstants>TRACE</DefineConstants>
     <ErrorReport>prompt</ErrorReport>
     <WarningLevel>4</WarningLevel>
@@ -56,7 +77,8 @@
   <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Release|x64'">
     <DebugType>pdbonly</DebugType>
     <Optimize>true</Optimize>
-    <OutputPath>bin\x64\Release\</OutputPath>
+    <OutputPath Condition="'$(WinTakSdkVersion)' == '5.6.0.151'">bin\x64\Release\</OutputPath>
+    <OutputPath Condition="'$(WinTakSdkVersion)' != '5.6.0.151'">bin\x64\Release-$(WinTakSdkVersion)\</OutputPath>
     <DefineConstants>TRACE</DefineConstants>
     <ErrorReport>prompt</ErrorReport>
     <WarningLevel>4</WarningLevel>
@@ -79,52 +101,52 @@
   </ItemGroup>
 
   <!--
-    WinTAK SDK DLLs — copied from D:\Apps\ into libs\
-    (libs\ is git-ignored; populate by running: copy-libs.ps1)
+    WinTAK DLLs, compile-time only, from $(WinTakLibDir) (see above).
+    libs\ is git-ignored; never commit WinTAK DLLs.
   -->
   <ItemGroup>
     <Reference Include="WinTak.Framework">
-      <HintPath>libs\WinTak.Framework.dll</HintPath>
+      <HintPath>$(WinTakLibDir)\WinTak.Framework.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="WinTak.Common">
-      <HintPath>libs\WinTak.Common.dll</HintPath>
+      <HintPath>$(WinTakLibDir)\WinTak.Common.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="WinTak.CursorOnTarget">
-      <HintPath>libs\WinTak.CursorOnTarget.dll</HintPath>
+      <HintPath>$(WinTakLibDir)\WinTak.CursorOnTarget.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="WinTak.Net">
-      <HintPath>libs\WinTak.Net.dll</HintPath>
+      <HintPath>$(WinTakLibDir)\WinTak.Net.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="WinTak.Alerts">
-      <HintPath>libs\WinTak.Alerts.dll</HintPath>
+      <HintPath>$(WinTakLibDir)\WinTak.Alerts.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="TAK.Engine">
-      <HintPath>libs\TAK.Engine.dll</HintPath>
+      <HintPath>$(WinTakLibDir)\TAK.Engine.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="Prism">
-      <HintPath>libs\Prism.dll</HintPath>
+      <HintPath>$(WinTakLibDir)\Prism.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="Prism.Mef.Wpf">
-      <HintPath>libs\Prism.Mef.Wpf.dll</HintPath>
+      <HintPath>$(WinTakLibDir)\Prism.Mef.Wpf.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="Prism.Wpf">
-      <HintPath>libs\Prism.Wpf.dll</HintPath>
+      <HintPath>$(WinTakLibDir)\Prism.Wpf.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="System.Windows.Interactivity">
-      <HintPath>libs\System.Windows.Interactivity.dll</HintPath>
+      <HintPath>$(WinTakLibDir)\System.Windows.Interactivity.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="Microsoft.Practices.ServiceLocation">
-      <HintPath>libs\Microsoft.Practices.ServiceLocation.dll</HintPath>
+      <HintPath>$(WinTakLibDir)\Microsoft.Practices.ServiceLocation.dll</HintPath>
       <Private>False</Private>
     </Reference>
   </ItemGroup>
@@ -164,7 +186,7 @@
     <Resource Include="assets\Small.png" />
   </ItemGroup>
 
-  <ItemGroup>
+  <ItemGroup Condition="Exists('ffmpeg\ffmpeg.exe')">
     <Content Include="ffmpeg\ffmpeg.exe">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
@@ -185,22 +207,56 @@
     </Page>
   </ItemGroup>
 
-  <!--
-    Post-build (Debug only): copy DLL into the local WinTAK Plugins folder for live testing.
-    WinTAK scans D:\Apps\Plugins\ for DLL files at startup.
-  -->
-  <Target Name="DeployPlugin" AfterTargets="Build"
-          Condition="'$(Configuration)' == 'Debug'">
+  <Target Name="CheckWinTak" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(WinTakLibDir)\WinTak.Framework.dll')"
+           Text="WinTAK DLLs not found in '$(WinTakLibDir)'. Pass -p:WinTakDir=&quot;&lt;path to WinTAK $(WinTakSdkVersion)&gt;&quot; (see README)." />
+  </Target>
+
+  <!-- Write the TakSdkVersion attribute from $(WinTakSdkVersion), so there is one place to set it. -->
+  <Target Name="WriteTakSdkVersion" BeforeTargets="BeforeCompile;CoreCompile;MarkupCompilePass1">
     <PropertyGroup>
-      <PluginDir>D:\Apps\Plugins\</PluginDir>
+      <TakSdkVersionFile>$(IntermediateOutputPath)TakSdkVersion.g.cs</TakSdkVersionFile>
     </PropertyGroup>
-    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(PluginDir)" />
-    <Copy SourceFiles="$(TargetDir)$(TargetName).pdb"
-          DestinationFolder="$(PluginDir)"
-          Condition="Exists('$(TargetDir)$(TargetName).pdb')" />
-    <Copy SourceFiles="$(TargetDir)ffmpeg\ffmpeg.exe"
-          DestinationFolder="$(PluginDir)ffmpeg\"
-          Condition="Exists('$(TargetDir)ffmpeg\ffmpeg.exe')" />
+    <WriteLinesToFile File="$(TakSdkVersionFile)" Overwrite="true" WriteOnlyWhenDifferent="true"
+                      Lines="[assembly: WinTak.Framework.TakSdkVersion(&quot;$(WinTakSdkVersion)&quot;)]" />
+    <ItemGroup>
+      <Compile Include="$(TakSdkVersionFile)" />
+      <FileWrites Include="$(TakSdkVersionFile)" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Post-build (Debug only): copy the plugin into the local WinTAK. Skip with -p:DeployPlugin=false. -->
+  <Target Name="DeployPlugin" AfterTargets="Build"
+          Condition="'$(Configuration)' == 'Debug' And '$(DeployPlugin)' != 'false'">
+    <Warning Condition="!Exists('$(WinTakPluginDir)')"
+             Text="$(WinTakPluginDir) does not exist, so the plugin was not copied. Set -p:WinTakPluginDir=..." />
+    <Copy Condition="Exists('$(WinTakPluginDir)')"
+          SourceFiles="$(TargetPath)" DestinationFolder="$(WinTakPluginDir)" />
+    <Copy Condition="Exists('$(WinTakPluginDir)') And Exists('$(TargetDir)$(TargetName).pdb')"
+          SourceFiles="$(TargetDir)$(TargetName).pdb" DestinationFolder="$(WinTakPluginDir)" />
+    <Copy Condition="Exists('$(WinTakPluginDir)') And Exists('$(TargetDir)ffmpeg\ffmpeg.exe')"
+          SourceFiles="$(TargetDir)ffmpeg\ffmpeg.exe" DestinationFolder="$(WinTakPluginDir)ffmpeg\" />
+  </Target>
+
+  <!--
+    Optional code signing (Release only): -p:SignThumbprint=<thumbprint of a code-signing
+    certificate in the Windows certificate store>. The certificate and its password stay in the
+    store; nothing secret goes in this file. A .wpk is a zip, which Windows cannot sign, so it
+    is the DLL inside that carries the signature.
+  -->
+  <Target Name="SignPlugin" AfterTargets="Build" BeforeTargets="PackageWpk"
+          Condition="'$(Configuration)' == 'Release' And '$(SignThumbprint)' != ''">
+    <PropertyGroup>
+      <SignTool Condition="'$(SignTool)' == ''">signtool</SignTool>
+      <TimestampUrl Condition="'$(TimestampUrl)' == ''">http://timestamp.digicert.com</TimestampUrl>
+    </PropertyGroup>
+    <Exec Command="&quot;$(SignTool)&quot; sign /sha1 $(SignThumbprint) /fd SHA256 /tr $(TimestampUrl) /td SHA256 &quot;$(TargetPath)&quot;" />
+    <Exec Command="&quot;$(SignTool)&quot; verify /pa &quot;$(TargetPath)&quot;" />
+  </Target>
+
+  <!-- Release only: build the .wpk that WinTAK's Plugin Manager imports. Needs Python 3 on PATH. -->
+  <Target Name="PackageWpk" AfterTargets="Build" Condition="'$(Configuration)' == 'Release'">
+    <Exec Command="python &quot;$(MSBuildProjectDirectory)\build-wpk.py&quot; $(WpkVersion) $(WinTakSdkVersion) &quot;$(TargetPath)&quot; &quot;$(TargetDir)WinTAK-ICU-$(WpkVersion)-$(WinTakSdkVersion).wpk&quot;" />
   </Target>
 
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />

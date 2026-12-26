@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Tests the CoT, URL and settings code (no WinTAK, no WPF) on plain .NET, so they run
+       anywhere:  dotnet test ICUVideoStreamer.Tests
+       Not part of ICUVideoStreamer.sln, so the plugin build is unchanged. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <Nullable>disable</Nullable>
+    <RootNamespace>ICUVideoStreamer.Tests</RootNamespace>
+    <!-- AppSettings encrypts passwords with Windows DPAPI; the tests here never save. -->
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Cot\CotBuilder.cs;..\Services\UrlRedactor.cs;..\Models\AppSettings.cs" Link="Linked\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+
+</Project>
