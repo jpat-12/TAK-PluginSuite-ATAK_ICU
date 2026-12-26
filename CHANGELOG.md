@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.3.7 — 2026-12-26
+
+### ATAK-ICU, all trees
+- **The position data in the video now follows the standard (MISB ST 0601).** The checksum was
+  the wrong kind, so a receiver that follows the standard would throw every packet away. The
+  sensor name and coordinate system were sent as airspeed and aircraft name, and the version
+  number was a byte too long.
+- Not yet tried on a phone or in another video app.
+
+## WinTAK-ICU 1.0.2 — 2026-12-26
+- The same fix to the position data.
+
 ## 3.3.6 — 2026-12-23
 
 ### ATAK-ICU, all trees

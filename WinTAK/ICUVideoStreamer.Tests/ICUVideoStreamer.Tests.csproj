@@ -13,7 +13,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="..\Cot\CotBuilder.cs;..\Services\UrlRedactor.cs;..\Models\AppSettings.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\Cot\CotBuilder.cs;..\Services\UrlRedactor.cs;..\Models\AppSettings.cs;..\Services\KlvService.cs;..\Services\TsWriter.cs" Link="Linked\%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

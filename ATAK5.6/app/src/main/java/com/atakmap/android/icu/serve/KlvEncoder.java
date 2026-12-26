@@ -13,13 +13,13 @@ import java.io.ByteArrayOutputStream;
  *
  * <p>Tag reference (MISB ST 0601.17), same 16-tag subset as the WinTAK encoder:</p>
  * <pre>
- *   1  Checksum                   uint16   CRC-16/CCITT (auto)
+ *   1  Checksum                   uint16   running 16-bit sum (auto)
  *   2  Precision Timestamp        uint64   µs since Unix epoch
  *   5  Platform Heading Angle     uint16   0–360°  → 0–65535
  *   6  Platform Pitch Angle       int16    −20–+20° → −32768–32767
  *   7  Platform Roll Angle        int16    −50–+50° → −32768–32767
- *   9  Image Source Sensor        UTF-8    e.g. "ATAK-ICU"
- *  10  Image Coordinate System    UTF-8    "Geodetic WGS84"
+ *  11  Image Source Sensor        UTF-8    e.g. "ATAK-ICU"
+ *  12  Image Coordinate System    UTF-8    "Geodetic WGS84"
  *  13  Sensor Latitude            int32    ±90°   → ±2 147 483 647
  *  14  Sensor Longitude           int32    ±180°  → ±2 147 483 647
  *  15  Sensor True Altitude       uint16   −900–+19 000 m → 0–65535
@@ -28,7 +28,7 @@ import java.io.ByteArrayOutputStream;
  *  18  Sensor Relative Azimuth    uint32   0–360° → 0–4 294 967 295
  *  19  Sensor Relative Elevation  int32    ±180°  → ±2 147 483 647
  *  20  Sensor Relative Roll       uint32   0–360° → 0–4 294 967 295
- *  65  UAS LDS Version Number     uint16   17 (ST 0601 rev 17)
+ *  65  UAS LDS Version Number     uint8    17 (ST 0601 rev 17)
  * </pre>
  */
 public final class KlvEncoder {
@@ -67,11 +67,11 @@ public final class KlvEncoder {
         // Tag 7: Platform Roll Angle — int16, -50..+50° -> -32768..32767
         item(ms, 7, be2s(clampS16(clamp(rollDeg, -50, 50) / 50.0 * 32767.0)));
 
-        // Tag 9: Image Source Sensor — UTF-8
-        item(ms, 9, utf8(sensorName != null ? sensorName : "ATAK-ICU"));
+        // Tag 11: Image Source Sensor — UTF-8
+        item(ms, 11, utf8(sensorName != null ? sensorName : "ATAK-ICU"));
 
-        // Tag 10: Image Coordinate System — UTF-8
-        item(ms, 10, utf8("Geodetic WGS84"));
+        // Tag 12: Image Coordinate System — UTF-8
+        item(ms, 12, utf8("Geodetic WGS84"));
 
         // Tag 13: Sensor Latitude — int32, ±90° -> ±2 147 483 647
         item(ms, 13, be4((int) Math.round(clamp(lat, -90, 90) / 90.0 * 2_147_483_647.0)));
@@ -99,8 +99,8 @@ public final class KlvEncoder {
         // Tag 20: Sensor Relative Roll — uint32, 0-360° -> 0-4294967295
         item(ms, 20, be4u(0L));
 
-        // Tag 65: UAS LDS Version Number — uint16, value = 17 (ST 0601 rev 17)
-        item(ms, 65, be2(17));
+        // Tag 65: UAS LDS Version Number — uint8, value = 17 (ST 0601 rev 17)
+        item(ms, 65, new byte[] { 17 });
 
         return wrapLds(ms.toByteArray());
     }
@@ -114,12 +114,12 @@ public final class KlvEncoder {
         berLen(ms, payloadLen);
         ms.write(items, 0, items.length);
         ms.write(0x01); ms.write(0x02); // tag 1, len 2
-        ms.write(0x00); ms.write(0x00); // CRC placeholder
+        ms.write(0x00); ms.write(0x00); // checksum placeholder
 
         byte[] pkt = ms.toByteArray();
-        int crc = crc16(pkt, pkt.length - 2);
-        pkt[pkt.length - 2] = (byte) (crc >> 8);
-        pkt[pkt.length - 1] = (byte) (crc & 0xFF);
+        int sum = checksum(pkt, pkt.length - 2);
+        pkt[pkt.length - 2] = (byte) (sum >> 8);
+        pkt[pkt.length - 1] = (byte) (sum & 0xFF);
         return pkt;
     }
 
@@ -136,17 +136,17 @@ public final class KlvEncoder {
         else                 { s.write(0x82); s.write(len >> 8); s.write(len & 0xFF); }
     }
 
-    // ── CRC-16/CCITT ─────────────────────────────────────────────────────────
+    // ── Checksum ─────────────────────────────────────────────────────────────
 
-    private static int crc16(byte[] data, int length) {
-        int crc = 0xFFFF;
-        for (int i = 0; i < length; i++) {
-            crc ^= (data[i] & 0xFF) << 8;
-            for (int b = 0; b < 8; b++)
-                crc = (crc & 0x8000) != 0 ? ((crc << 1) ^ 0x1021) : (crc << 1);
-            crc &= 0xFFFF;
-        }
-        return crc;
+    /**
+     * ST 0601's own checksum, not a CRC: the bytes added up as big-endian 16-bit words, from the
+     * first key byte to the checksum's length byte. Receivers discard a packet that gets it wrong.
+     */
+    static int checksum(byte[] data, int length) {
+        int sum = 0;
+        for (int i = 0; i < length; i++)
+            sum += (data[i] & 0xFF) << (i % 2 == 0 ? 8 : 0);
+        return sum & 0xFFFF;
     }
 
     // ── Big-endian encoders ───────────────────────────────────────────────────
