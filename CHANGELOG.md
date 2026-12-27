@@ -15,6 +15,11 @@
   at each try, and gives up after about half a minute.
 - One dropped connection is still redialed at once.
 - Tested on a computer against test servers and MediaMTX 1.15.0. Not yet tried on a phone.
+- **Viewers can open a stream sent over RTMP.** ICU sent the path twice, so a stream for `cam`
+  was filed under `cam/cam` and the shared link found nothing. It is now filed under `cam`.
+  If your server or viewers were set up for `cam/cam`, change them to `cam`, or enter `cam/cam`
+  as the path in ICU to get what you had. nginx-rtmp always needs a path with two parts, like
+  `live/cam`. Those did not work before and do now.
 - **You can have the old map button back.** Settings > Display & power > "Status badge look"
   switches between the camera in a ring and the ICU logo used before 3.3.5. The ring stays the
   default. The logo is now the size it was meant to be and lined up under the zoom control.

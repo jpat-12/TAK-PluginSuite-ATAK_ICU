@@ -82,12 +82,31 @@ public class RtmpPublisher {
     private long baseTsUs = -1;
     private byte[] sps, pps;
 
-    public RtmpPublisher(String host, int port, String app, String publishName) {
+    /** @param path the path of the address viewers open, {@code rtmp://host:port/path} */
+    public RtmpPublisher(String host, int port, String path) {
         this.host = host;
         this.port = port;
-        this.app  = app;
-        this.publishName = publishName;
+        String[] parts = splitPath(path);
+        this.app  = parts[0];
+        this.publishName = parts[1];
         this.tcUrl = "rtmp://" + host + ":" + port + "/" + app;
+    }
+
+    /**
+     * Split a path into RTMP's application and stream name the way FFmpeg does, which ATAK's
+     * player uses, so that viewers find the stream at the address we publish:
+     * {@code cam} is ("", cam), {@code live/cam} is (live, cam) and {@code a/b/cam} is (a/b, cam).
+     * Anything after a '?' (a login, for example) belongs to the stream name.
+     */
+    static String[] splitPath(String path) {
+        path = path.replaceFirst("^/+", "");
+        int query = path.indexOf('?');
+        int end = query < 0 ? path.length() : query;
+        int slash = path.indexOf('/');
+        if (slash < 0 || slash >= end) return new String[] { "", path };
+        int second = path.indexOf('/', slash + 1);
+        if (second >= 0 && second < end) slash = second;
+        return new String[] { path.substring(0, slash), path.substring(slash + 1) };
     }
 
     public boolean isReady() { return ready; }

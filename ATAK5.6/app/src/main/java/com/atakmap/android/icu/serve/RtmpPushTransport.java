@@ -174,8 +174,7 @@ public class RtmpPushTransport implements Transport {
                 gen   = generation;
                 state = backoff.failures() == 0 ? "connecting…"
                         : "reconnecting (attempt " + (backoff.failures() + 1) + ")…";
-                p = new RtmpPublisher(
-                        host, server.serverPort, server.streamPath, server.streamPath);
+                p = new RtmpPublisher(host, server.serverPort, server.streamPath);
                 dialing = p;           // from here on stop() and reconnect() can close it
             }
 
