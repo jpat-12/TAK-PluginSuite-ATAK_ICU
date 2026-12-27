@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.3.10 — 2026-12-27
+
+### ATAK-ICU, all trees
+- **The ICU icon in ATAK's toolbar and tools list is now as big as ATAK's own.** It was drawn
+  a fifth smaller, so it ended short of the icons beside it. The button in your marker's
+  round menu uses the same icon.
+- Long messages at the top of the panel wrap onto a second line and shrink to fit, instead of
+  being cut off.
+- Screen readers now call the round button **Stop** while a stream is running, and say when a
+  recording is running.
+
 ## 3.3.9 — 2026-12-27
 
 ### ATAK-ICU, all trees

@@ -607,7 +607,7 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
                     broadcastButton.setEnabled(true);
                     broadcastButton.setImageResource(R.drawable.ic_stop);
                     broadcastButton.setBackgroundResource(R.drawable.bg_hud_button_danger);
-                    broadcastLabel.setText(R.string.icu_stop);
+                    nameBroadcastButton(R.string.icu_stop);
                     liveDot.setVisibility(View.VISIBLE);
                     previewHint.setVisibility(View.GONE);
                     showCameraView(true);
@@ -657,7 +657,7 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
                     statusWidget.setState(StreamStatusWidget.State.IDLE);
                     resetIdleUi();
                     if (usesPhoneCamera() && !screenIsOn())
-                        setStatusError("Stopped: the screen went off");   // one short line fits
+                        setStatusError("Stopped: the screen went off");
                     else setStatus("Failed: " + message);
                 });
             }
@@ -1288,11 +1288,13 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
 
     private void setRecordingUi() {
         recordButton.setBackgroundResource(R.drawable.bg_hud_button_danger);
+        recordButton.setContentDescription(pluginContext.getString(R.string.icu_recording));
         startRecordTicker();
     }
 
     private void resetRecordUi() {
         recordButton.setBackgroundResource(R.drawable.bg_hud_button);
+        recordButton.setContentDescription(pluginContext.getString(R.string.icu_record));
         if (recordLabel != null) recordLabel.setText(R.string.icu_record);
     }
 
@@ -1384,7 +1386,7 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
         broadcastButton.setEnabled(true);
         broadcastButton.setImageResource(R.drawable.ic_broadcast);
         broadcastButton.setBackgroundResource(R.drawable.bg_hud_button);
-        broadcastLabel.setText(R.string.icu_broadcast);
+        nameBroadcastButton(R.string.icu_broadcast);
         liveDot.setVisibility(View.GONE);
         previewHint.setVisibility(View.VISIBLE);
         showCameraView(false);
@@ -1398,7 +1400,7 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
     private void showArmedStream(ArmedLink.Status s) {
         broadcastButton.setImageResource(R.drawable.ic_stop);
         broadcastButton.setBackgroundResource(R.drawable.bg_hud_button_danger);
-        broadcastLabel.setText(R.string.icu_stop);
+        nameBroadcastButton(R.string.icu_stop);
         liveDot.setVisibility(s.live && !s.reconnecting ? View.VISIBLE : View.GONE);
         setStatus(!s.live ? "Starting from the power button…"
                 : s.reconnecting ? "Reconnecting the power button stream…"
@@ -1485,6 +1487,12 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
         applyPowerDoublePress(false);
         // A preview restarts too: the new destination's profile may pick another camera.
         restartCapture("Switching destination — restarting stream…");
+    }
+
+    /** The label under the button, and the name a screen reader gives it. */
+    private void nameBroadcastButton(int label) {
+        broadcastLabel.setText(label);
+        broadcastButton.setContentDescription(pluginContext.getString(label));
     }
 
     private void setStatus(String text) {

@@ -57,6 +57,8 @@ public final class IcuSelfMarkerMenu implements MapMenuFactory {
     private final Context pluginCtx;    // plugin context (drawable resources)
     private final MenuResourceFactory resourceFactory;
     private boolean registered;
+    /** Icons drawn since ATAK started. Older files may show a previous version's icon. */
+    private final java.util.Set<String> drawn = new java.util.HashSet<>();
 
     public IcuSelfMarkerMenu(MapView mapView, Context pluginCtx) {
         this.mapView = mapView;
@@ -204,7 +206,7 @@ public final class IcuSelfMarkerMenu implements MapMenuFactory {
         try {
             String name = pluginCtx.getResources().getResourceEntryName(iconRes);
             File png = new File(appContext.getCacheDir(), "icu_radial_" + name + ".png");
-            if (!png.exists()) {
+            if (!png.exists() || !drawn.contains(name)) {
                 Drawable d = pluginCtx.getResources().getDrawable(iconRes, pluginCtx.getTheme());
                 if (d == null) return null;
                 Bitmap bmp = Bitmap.createBitmap(ICON_PX, ICON_PX, Bitmap.Config.ARGB_8888);
@@ -212,6 +214,7 @@ public final class IcuSelfMarkerMenu implements MapMenuFactory {
                 d.setBounds(0, 0, ICON_PX, ICON_PX);
                 d.draw(c);
                 writePng(bmp, png);
+                drawn.add(name);
             }
             return iconFromPng(png);
         } catch (Throwable t) {
