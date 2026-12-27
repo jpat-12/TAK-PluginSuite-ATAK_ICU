@@ -6,7 +6,6 @@ import com.atakmap.android.icu.util.Log;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Push H.264 to a server via RTSP publish (ANNOUNCE/RECORD, RTP interleaved over TCP).
@@ -14,34 +13,32 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *
  * <p>The publish is <b>re-established automatically</b> when it drops — a network handover,
  * or the server going away. Redials back off exponentially and only give up, reporting a
- * {@link #failureReason()}, after {@link #MAX_ATTEMPTS} consecutive failures. Until then
+ * {@link #failureReason()}, after several failures in a row ({@link RedialBackoff}). Until then
  * the pane shows "reconnecting" rather than either a false LIVE or a broadcast torn down
  * over a handover that was about to succeed.</p>
  *
  * <p>Auth failures are the exception: a rejected credential will be rejected identically on
- * every retry, so those fail fast instead of burning five attempts on a certainty.</p>
+ * every retry, so those fail fast instead of burning every attempt on a certainty.</p>
  */
 public class RtspPushTransport implements Transport {
 
     private static final String TAG = "ICU.RtspPushT";
 
-    /** Consecutive failed dials before giving up — about a minute of grace with the backoff
-     *  below, which covers a handover gap. The count resets when the network moves again. */
-    private static final int  MAX_ATTEMPTS   = 8;
-    private static final long FIRST_RETRY_MS = 1000;
-    private static final long MAX_RETRY_MS   = 15000;
-
     private final MediaServerConfig server;
+    private final RedialBackoff backoff;
+
+    // Changes to the fields below happen under this object's lock. Sockets are opened,
+    // used and closed outside it, so a slow network can't hold up stop().
     private volatile RtspPusher pusher;
+    private RtspPusher dialing;        // the connection being set up, so it can be cancelled
     private volatile boolean up;
     private volatile boolean stopping;
-    private volatile String state = "idle";
-    private volatile String failReason;   // non-null only once we have stopped retrying
+    private volatile String  state = "idle";
+    private volatile String  failReason;   // non-null only once we have stopped retrying
+    private volatile boolean connecting;   // a connect loop is running
 
-    private final AtomicBoolean connecting = new AtomicBoolean();
-    private volatile Thread connectThread;
-    /** Bumped by every new dial request so an in-flight backoff restarts its attempt count. */
-    private volatile int generation;
+    /** Bumped by every new dial request. A dial that finishes under an older number is dropped. */
+    private int generation;
 
     // Both tracks must be known before the SDP is built. Video (SPS/PPS) always; audio
     // (AAC config) only when the operator enabled it — we wait for it before announcing.
@@ -49,7 +46,12 @@ public class RtspPushTransport implements Transport {
     private byte[] vsps, vpps, aAsc;
     private int aRate, aChannels;
 
-    public RtspPushTransport(MediaServerConfig server) { this.server = server; }
+    public RtspPushTransport(MediaServerConfig server) { this(server, new RedialBackoff()); }
+
+    RtspPushTransport(MediaServerConfig server, RedialBackoff backoff) {
+        this.server = server;
+        this.backoff = backoff;
+    }
 
     @Override public String name() { return "RTSP push → server"; }
 
@@ -57,9 +59,12 @@ public class RtspPushTransport implements Transport {
     public void start(EncoderConfig config) throws Exception {
         if (!server.isConfigured()) throw new IllegalStateException("No media server configured");
         audioExpected = config.streamAudio;
-        stopping   = false;
-        failReason = null;
-        state = "waiting for keyframe…";
+        synchronized (this) {
+            stopping   = false;
+            failReason = null;
+            backoff.reset();
+            state = "waiting for keyframe…";
+        }
     }
 
     @Override
@@ -87,81 +92,98 @@ public class RtspPushTransport implements Transport {
         if (audioExpected && !audioReady) return;   // hold for the AAC config
 
         generation++;
-        Thread t = connectThread;
-        if (t != null) t.interrupt();               // wake a sleeping backoff
-        if (!connecting.compareAndSet(false, true)) return;
+        notifyAll();                                // wake a sleeping backoff
+        if (connecting) return;
+        connecting = true;
         Log.d(TAG, "dialing: " + why);
-        connectThread = new Thread(this::connectLoop, "ICU-RtspPush");
-        connectThread.start();
+        new Thread(this::connectLoop, "ICU-RtspPush").start();
     }
 
     private void connectLoop() {
-        try {
-            String host = server.host.trim();
-            int scheme = host.indexOf("://");
-            if (scheme >= 0) host = host.substring(scheme + 3);
-            int slash = host.indexOf('/'); if (slash >= 0) host = host.substring(0, slash);
-            int colon = host.indexOf(':'); if (colon >= 0) host = host.substring(0, colon);
+        String h = server.host.trim();
+        int scheme = h.indexOf("://");
+        if (scheme >= 0) h = h.substring(scheme + 3);
+        int slash = h.indexOf('/'); if (slash >= 0) h = h.substring(0, slash);
+        int colon = h.indexOf(':'); if (colon >= 0) h = h.substring(0, colon);
+        final String host = h;
 
-            int  gen     = -1;
-            int  attempt = 0;
-            long delay   = FIRST_RETRY_MS;
-
-            while (!stopping) {
-                if (gen != generation) {
-                    gen     = generation;
-                    attempt = 0;
-                    delay   = FIRST_RETRY_MS;
-                }
-                attempt++;
-                state = attempt == 1 ? "connecting…" : "reconnecting (attempt " + attempt + ")…";
-
-                final boolean withAudio = audioExpected && audioReady;
-                RtspPusher p = new RtspPusher(host, server.serverPort, server.streamPath,
+        while (true) {
+            final int gen;
+            final RtspPusher p;
+            synchronized (this) {
+                awaitRedial();
+                if (stopping) { connecting = false; return; }
+                gen   = generation;
+                state = backoff.failures() == 0 ? "connecting…"
+                        : "reconnecting (attempt " + (backoff.failures() + 1) + ")…";
+                p = new RtspPusher(host, server.serverPort, server.streamPath,
                         server.username, server.password);
-                try {
-                    if (withAudio) p.setAudio(aAsc, aRate, aChannels);
-                    // KLV is synthesized from sensors rather than the encoder, so there's no
-                    // format to wait for — announce the track unconditionally and let
-                    // KlvTelemetryEmitter feed it once broadcasting starts.
-                    p.setKlv(true);
-                    p.publish(vsps, vpps);
-                    if (stopping || gen != generation) { p.close(); continue; }
-                    pusher     = p;
+                dialing = p;           // from here on stop() and reconnect() can close it
+            }
+
+            Exception error = null;
+            try {
+                if (audioExpected && audioReady) p.setAudio(aAsc, aRate, aChannels);
+                // KLV is synthesized from sensors rather than the encoder, so there's no
+                // format to wait for — announce the track unconditionally and let
+                // KlvTelemetryEmitter feed it once broadcasting starts.
+                p.setKlv(true);
+                p.publish(vsps, vpps);
+            } catch (Exception e) {
+                error = e;
+            }
+
+            final boolean live, done;
+            synchronized (this) {
+                dialing = null;
+                boolean wanted = !stopping && gen == generation;
+                live = wanted && error == null;
+                if (live) {
+                    pusher = p;
                     up         = true;
+                    connecting = false;
                     failReason = null;
                     state      = "live";
-                    Log.d(TAG, "RTSP publish established" + (withAudio ? " (with audio)" : ""));
-                    return;
-                } catch (Exception e) {
-                    p.close();
-                    up = false;
-                    String msg = String.valueOf(e.getMessage());
+                    backoff.connected();
+                } else if (wanted) {
+                    String why = String.valueOf(error.getMessage());
+                    Log.w(TAG, "RTSP dial failed: " + why);
                     // Bad credentials are deterministic — retrying just delays the truth.
-                    boolean fatal = msg.toLowerCase().contains("auth");
-                    if (gen != generation) continue;
-                    if (fatal || attempt >= MAX_ATTEMPTS) {
-                        failReason = msg;
-                        state = "FAILED: " + msg;
-                        Log.w(TAG, "RTSP publish failed"
-                                + (fatal ? " (not retryable): " : " after " + attempt
-                                + " attempts: ") + msg);
-                        return;
-                    }
-                    Log.w(TAG, "RTSP publish attempt " + attempt + " failed (" + msg
-                            + "); retrying in " + delay + " ms");
-                    try {
-                        Thread.sleep(delay);
-                    } catch (InterruptedException ignored) {
-                        // Superseded by a new request; loop and re-read the generation.
-                    }
-                    delay = Math.min(delay * 2, MAX_RETRY_MS);
+                    boolean fatal = why.toLowerCase().contains("auth");
+                    if (backoff.dialFailed(false) || fatal) giveUp(why);
                 }
+                done = wanted && !connecting;
             }
-        } finally {
-            connecting.set(false);
-            connectThread = null;
+            if (live) {
+                Log.d(TAG, "RTSP publish established");
+                return;
+            }
+            p.close();
+            if (done) return;
         }
+    }
+
+    /** Sleep out the backoff, or less if a stop or a fresh dial request arrives. */
+    private void awaitRedial() {
+        final int  gen   = generation;
+        final long until = System.nanoTime() + backoff.waitMs() * 1_000_000L;
+        while (!stopping && gen == generation) {
+            long left = (until - System.nanoTime()) / 1_000_000L;
+            if (left <= 0) return;
+            try {
+                wait(left);
+            } catch (InterruptedException e) {
+                return;                // nobody interrupts this thread; dial early if they do
+            }
+        }
+    }
+
+    /** Stop retrying and say why. Call with the lock held. */
+    private void giveUp(String reason) {
+        connecting = false;
+        failReason = reason;
+        state = "FAILED: " + reason;
+        Log.w(TAG, "giving up: " + reason);
     }
 
     @Override
@@ -185,36 +207,54 @@ public class RtspPushTransport implements Transport {
     }
 
     private void noteConnectionLost(RtspPusher dead) {
-        up = false;
-        Log.w(TAG, "RTSP publish lost (" + dead.failureReason() + ") — redialing");
-        pusher = null;
+        synchronized (this) {
+            if (!up || pusher != dead) return;         // stopped or replaced meanwhile
+            up = false;
+            pusher = null;
+            Log.w(TAG, "RTSP publish lost (" + dead.failureReason() + ")");
+            if (backoff.dropped(false)) {
+                giveUp("connection keeps dropping: " + dead.failureReason());
+            } else {
+                state = "connection lost — reconnecting…";
+                maybeHandshake("connection lost");
+            }
+        }
         dead.close();
-        state = "connection lost — reconnecting…";
-        maybeHandshake("connection lost");
     }
 
     @Override
     public void reconnect(EncoderConfig config) {
-        if (stopping) return;
-        up = false;
-        RtspPusher p = pusher;
-        pusher = null;
-        if (p != null) p.close();          // bound to an interface that no longer exists
-        state = "network changed — reconnecting…";
-        maybeHandshake("network changed");
+        final RtspPusher live, dial;
+        synchronized (this) {
+            if (stopping) return;
+            up = false;
+            live = pusher;
+            dial = dialing;
+            pusher = null;
+            state = "network changed — reconnecting…";
+            backoff.reset();
+            maybeHandshake("network changed");
+        }
+        // Both sockets are bound to an interface that may no longer exist.
+        if (live != null) live.close();
+        if (dial != null) dial.close();
     }
 
     @Override
     public void stop() {
-        stopping = true;
-        up = false;
-        state = "idle";
-        failReason = null;
-        Thread t = connectThread;
-        if (t != null) t.interrupt();
-        RtspPusher p = pusher;
-        pusher = null;
-        if (p != null) p.close();
+        final RtspPusher live, dial;
+        synchronized (this) {
+            stopping = true;
+            up = false;
+            state = "idle";
+            failReason = null;
+            live = pusher;
+            dial = dialing;
+            pusher = null;
+            notifyAll();                       // wake a sleeping backoff so it exits
+        }
+        if (live != null) live.close();
+        if (dial != null) dial.close();        // also ends a dial the server never answers
     }
 
     @Override
@@ -233,7 +273,7 @@ public class RtspPushTransport implements Transport {
         return up && p != null && p.usedAuth();
     }
 
-    @Override public boolean isConnecting() { return !up && connecting.get(); }
+    @Override public boolean isConnecting() { return !up && connecting; }
 
     @Override public boolean isUp() { return up; }
 
