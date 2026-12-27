@@ -1,5 +1,21 @@
 # Changelog
 
+## 3.3.8 — 2026-12-26
+
+### ATAK-ICU, all trees
+- **ICU no longer hangs on "connecting" when a server accepts the call but never answers.**
+  RTSP and RTMP wait 5 seconds for each reply, then try again, and give up with a reason after
+  8 failures in a row. Stop and a network change now end a connection attempt at once. Before,
+  the attempt could carry on in the background after Stop.
+- **ICU no longer says LIVE when an RTMP server has refused the stream.** It waits for the
+  server's answer, and shows the server's reason after 5 refusals in a row (the first retries
+  take about 15 seconds). It used to say LIVE and dial about once a second without end.
+- A server that takes the stream and then closes it within 10 seconds counts as a refusal too.
+  MediaMTX does this when the path or login is wrong, so ICU still shows LIVE for a few seconds
+  at each try, and gives up after about half a minute.
+- One dropped connection is still redialed at once.
+- Tested on a computer against test servers and MediaMTX 1.15.0. Not yet tried on a phone.
+
 ## 3.3.7 — 2026-12-26
 
 ### ATAK-ICU, all trees
