@@ -1,5 +1,19 @@
 # Changelog
 
+## 3.3.9 — 2026-12-27
+
+### ATAK-ICU, all trees
+- **The power button now works from a dark screen.** Two presses with the screen dark did not
+  start or stop a stream, because Android announces "screen off" only after the screen has
+  faded, over a second after the press. ICU now asks Android directly.
+- **Don't press too fast from a dark screen.** Android ignores a second press that comes
+  before the screen has lit up, and no app can see it. The arm screen now says so.
+- **The map button no longer says LIVE when nothing gets through.** The dot is amber while ICU
+  connects or reconnects, and turns green with LIVE once the server has the stream. The same
+  goes for streams started with the power button.
+- **The panel shows a power button stream after ATAK restarts**, with Stop, instead of "Idle".
+- The sound setting now says that RTMP streams carry no sound. They never have.
+
 ## 3.3.8 — 2026-12-26
 
 ### ATAK-ICU, all trees

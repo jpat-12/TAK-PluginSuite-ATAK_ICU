@@ -109,7 +109,7 @@ suffix (for example `fps`), and then the default.
 | `front_camera.<DEST>` | B | `true` = front camera, `false` = rear camera | `false` |
 | `camera_id.<DEST>` | S | empty = built-in camera, chosen by `front_camera`; `usb` = USB/UVC camera; `network` = network camera (`net_camera_url`). A Camera2 id is specific to one device model. | empty |
 | `keyframe_sec.<DEST>` | I | `1`, `2`, `4` | `2` |
-| `stream_audio.<DEST>` | B | `true` = send microphone audio | `true` |
+| `stream_audio.<DEST>` | B | `true` = send microphone audio (RTSP only; RTMP streams carry no sound) | `true` |
 
 ### VIDEO, shared by both destinations
 

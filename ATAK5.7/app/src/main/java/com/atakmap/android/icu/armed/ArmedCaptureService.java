@@ -67,6 +67,8 @@ public final class ArmedCaptureService extends Service {
     private static final int NOTE_ID = 1001;
 
     private static final long TICK_MS = 500;
+    /** How often to ask whether a second press has put the phone back to sleep. */
+    private static final long ASLEEP_CHECK_MS = 40;
     /** No video for this long means the camera is not really ours. */
     private static final long STALL_MS = 12_000;
     /** A network camera has to be dialled first. */
@@ -94,6 +96,7 @@ public final class ArmedCaptureService extends Service {
     private int run;
     private volatile long lastFrameMs;
     private volatile boolean gotFrame;
+    private long screenOnMs;
     private boolean retried;
 
     // ── Entry points (same process) ──────────────────────────────────────────────
@@ -148,6 +151,7 @@ public final class ArmedCaptureService extends Service {
         endStream();
         if (listening) {
             try { unregisterReceiver(screen); } catch (Throwable ignored) { }
+            main.removeCallbacks(asleepCheck);
             listening = false;
         }
         instance = null;
@@ -219,8 +223,30 @@ public final class ArmedCaptureService extends Service {
     private final BroadcastReceiver screen = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
             String a = i.getAction();
-            if (!Intent.ACTION_SCREEN_ON.equals(a) && !Intent.ACTION_SCREEN_OFF.equals(a)) return;
-            if (presses.onScreenFlip(SystemClock.elapsedRealtime())) onDoublePress();
+            long now = SystemClock.elapsedRealtime();
+            main.removeCallbacks(asleepCheck);
+            if (Intent.ACTION_SCREEN_ON.equals(a)) {
+                if (presses.onScreenOn(now)) { onDoublePress(); return; }
+                screenOnMs = now;
+                asleepCheck.run();
+            } else if (Intent.ACTION_SCREEN_OFF.equals(a)) {
+                if (presses.onScreenOff(now)) onDoublePress();
+            }
+        }
+    };
+
+    /** Catches the second press of a double press that began with the screen dark: see
+     *  {@link PowerPressDetector}. Runs for less than a second after the screen comes on. */
+    private final Runnable asleepCheck = new Runnable() {
+        @Override public void run() {
+            long now = SystemClock.elapsedRealtime();
+            PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+            if (pm == null) return;
+            if (!pm.isInteractive()) {
+                if (presses.onAsleep(now)) onDoublePress();
+            } else if (now - screenOnMs < presses.windowMs()) {
+                main.postDelayed(this, ASLEEP_CHECK_MS);
+            }
         }
     };
 
@@ -340,6 +366,11 @@ public final class ArmedCaptureService extends Service {
                 vibrate(PULSE_LIVE);
                 publish();
             }
+            boolean lost = ArmedState.phase == ArmedState.Phase.LIVE && !transports.delivering();
+            if (lost != ArmedState.reconnecting) {
+                ArmedState.reconnecting = lost;
+                publish();
+            }
             main.postDelayed(this, TICK_MS);
         }
     };
@@ -360,6 +391,7 @@ public final class ArmedCaptureService extends Service {
         if (transports != null) { transports.stopAll(); transports = null; }
         releaseAwake();
         ArmedState.phase = ArmedState.Phase.IDLE;
+        ArmedState.reconnecting = false;
     }
 
     /** Tell ATAK and refresh the notification. */
@@ -420,6 +452,7 @@ public final class ArmedCaptureService extends Service {
     private Notification note() {
         boolean idle = ArmedState.phase == ArmedState.Phase.IDLE;
         String title = idle ? "ICU is armed"
+                : ArmedState.reconnecting ? "ICU is reconnecting"
                 : ArmedState.phase == ArmedState.Phase.LIVE ? "ICU is streaming" : "ICU is starting";
         String text = !idle ? "Sending to " + destination(server) + ". Double-press power to stop."
                 : ArmedState.note.isEmpty() ? "Double-press the power button to start streaming."

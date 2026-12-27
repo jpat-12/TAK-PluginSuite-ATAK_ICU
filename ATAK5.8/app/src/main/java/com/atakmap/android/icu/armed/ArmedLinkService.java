@@ -45,6 +45,7 @@ public final class ArmedLinkService extends Service implements ArmedState.Listen
     static final String NEEDS_ARM = "needs_arm";
     static final String LIVE = "live";
     static final String BUSY = "busy";
+    static final String RECONNECTING = "reconnecting";
     static final String NOTE = "note";
 
     private ArmedStore store;
@@ -166,6 +167,7 @@ public final class ArmedLinkService extends Service implements ArmedState.Listen
                 ArmedState.micArmed, store.micDeclined()));
         b.putBoolean(LIVE, ArmedState.phase == ArmedState.Phase.LIVE);
         b.putBoolean(BUSY, ArmedState.phase != ArmedState.Phase.IDLE);
+        b.putBoolean(RECONNECTING, ArmedState.reconnecting);
         b.putString(NOTE, ArmedState.note);
         send(EVT_STATUS, b);
     }
