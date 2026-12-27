@@ -62,6 +62,14 @@ public class StreamStatusWidget implements AtakMapView.OnMapViewResizedListener 
     private static final float DOT_RADIUS_DP = 4.5f;
     private static final float SHADOW_DP     = 1.5f;
     private static final float LABEL_TOP_DP  = 43f;   // just under the ring
+
+    // The button from before 3.3.5: the ICU logo with a bigger dot on its corner, in the same box.
+    private static final float CLASSIC_INSET_DP      = 4f;
+    private static final float CLASSIC_LOGO_DP       = 40f;
+    private static final float CLASSIC_DOT_CENTER_DP = 37f;   // on the logo, lower right
+    private static final float CLASSIC_DOT_RADIUS_DP = 6f;
+    private static final float CLASSIC_LABEL_TOP_DP  = 45f;
+
     private static final float LABEL_TEXT_DP = 10f;
     private static final float MARGIN_X_DP   = 16f;
     private static final float LABEL_RESERVE_DP = 14f; // vertical room to keep "LIVE" on-screen
@@ -83,8 +91,10 @@ public class StreamStatusWidget implements AtakMapView.OnMapViewResizedListener 
     private final TextWidget liveText;
     private final SharedPreferences prefs;
 
-    private final Bitmap idleImage;
-    private final Bitmap liveImage;
+    private final Context pluginContext;
+    private boolean classic;
+    private Bitmap idleImage;
+    private Bitmap liveImage;
     private Icon idleIcon;
     private Icon liveIcon;
     // ATAK's overlay scaling that the icons and label were last sized for.
@@ -124,6 +134,7 @@ public class StreamStatusWidget implements AtakMapView.OnMapViewResizedListener 
     public StreamStatusWidget(MapView mapView, Context pluginContext, LayoutWidget rootLayout) {
         this.mapView = mapView;
         this.rootLayout = rootLayout;
+        this.pluginContext = pluginContext;
 
         density        = mapView.getContext().getResources().getDisplayMetrics().density;
         iconPx         = ICON_DP * density;
@@ -139,8 +150,7 @@ public class StreamStatusWidget implements AtakMapView.OnMapViewResizedListener 
         customX = prefs.getFloat(KEY_X, 0f);
         customY = prefs.getFloat(KEY_Y, 0f);
 
-        idleImage = drawButton(pluginContext, 0xFFE74C3C);
-        liveImage = drawButton(pluginContext, 0xFF2ECC71);
+        drawImages();
 
         liveText = new TextWidget("LIVE");
         liveText.setColor(0xFF000000 | LIVE_TEXT_RGB);
@@ -224,6 +234,15 @@ public class StreamStatusWidget implements AtakMapView.OnMapViewResizedListener 
         }
     }
 
+    /** Draw the button as the ICU logo, as before 3.3.5 (user setting). Idempotent. */
+    public void setClassic(boolean on) {
+        if (classic == on) return;
+        classic = on;
+        drawImages();
+        builtScale = 0f;               // so that relayout() rebuilds the icons
+        relayout();
+    }
+
     public void setStreaming(boolean streaming) {
         this.streaming = streaming;
         showIcon();
@@ -261,8 +280,10 @@ public class StreamStatusWidget implements AtakMapView.OnMapViewResizedListener 
         builtScale = scale;
 
         int size = Math.round(iconPx / scale);
-        idleIcon = toIcon(idleImage, "icu_map_button_idle.png", size);
-        liveIcon = toIcon(liveImage, "icu_map_button_live.png", size);
+        // A name per look: ATAK may keep the picture it first loaded from an address.
+        String name = classic ? "icu_map_button_classic" : "icu_map_button";
+        idleIcon = toIcon(idleImage, name + "_idle.png", size);
+        liveIcon = toIcon(liveImage, name + "_live.png", size);
         showIcon();
 
         int textSize = Math.max(1, Math.round(LABEL_TEXT_DP * density / scale));
@@ -309,7 +330,8 @@ public class StreamStatusWidget implements AtakMapView.OnMapViewResizedListener 
         iconWidget.setPoint(x, y);
         // Center the whole label: ATAK pads the text inside its background.
         float labelWidth = liveText.getSize(true, false)[0];
-        liveText.setPoint(x + (iconPx - labelWidth) / 2f, y + LABEL_TOP_DP * density);
+        liveText.setPoint(x + (iconPx - labelWidth) / 2f,
+                y + (classic ? CLASSIC_LABEL_TOP_DP : LABEL_TOP_DP) * density);
     }
 
     private static float clamp(float v, float min, float max) {
@@ -330,8 +352,29 @@ public class StreamStatusWidget implements AtakMapView.OnMapViewResizedListener 
         return null;
     }
 
+    private void drawImages() {
+        idleImage = classic ? drawClassicButton(0xFFE74C3C) : drawButton(0xFFE74C3C);
+        liveImage = classic ? drawClassicButton(0xFF2ECC71) : drawButton(0xFF2ECC71);
+    }
+
+    /** The button from before 3.3.5: the ICU logo with the status dot on its corner. */
+    private Bitmap drawClassicButton(int dotColor) {
+        int size = Math.round(iconPx);
+        Bitmap out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(out);
+        Drawable logo = pluginContext.getDrawable(R.drawable.ic_launcher);
+        if (logo != null) {
+            int from = Math.round(CLASSIC_INSET_DP * density);
+            int to = from + Math.round(CLASSIC_LOGO_DP * density);
+            logo.setBounds(from, from, to, to);
+            logo.draw(canvas);
+        }
+        drawDot(canvas, dotColor, CLASSIC_DOT_CENTER_DP, CLASSIC_DOT_RADIUS_DP, 1f);
+        return out;
+    }
+
     /** Draws the button at its exact on-screen size: soft shadow, camera in a ring, status dot. */
-    private Bitmap drawButton(Context pluginContext, int dotColor) {
+    private Bitmap drawButton(int dotColor) {
         int size = Math.round(iconPx);
         Bitmap art = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
         Drawable button = pluginContext.getDrawable(R.drawable.ic_map_button);
@@ -356,17 +399,21 @@ public class StreamStatusWidget implements AtakMapView.OnMapViewResizedListener 
         }
         canvas.drawBitmap(art, 0, 0, null);
 
-        float center = DOT_CENTER_DP * density;
+        drawDot(canvas, dotColor, DOT_CENTER_DP, DOT_RADIUS_DP, 1.2f);
+        return out;
+    }
+
+    private void drawDot(Canvas canvas, int color, float centerDp, float radiusDp, float lineDp) {
+        float center = centerDp * density;
         Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
-        fill.setColor(dotColor);
-        canvas.drawCircle(center, center, DOT_RADIUS_DP * density, fill);
+        fill.setColor(color);
+        canvas.drawCircle(center, center, radiusDp * density, fill);
 
         Paint outline = new Paint(Paint.ANTI_ALIAS_FLAG);
         outline.setColor(Color.WHITE);
         outline.setStyle(Paint.Style.STROKE);
-        outline.setStrokeWidth(1.2f * density);
-        canvas.drawCircle(center, center, DOT_RADIUS_DP * density, outline);
-        return out;
+        outline.setStrokeWidth(lineDp * density);
+        canvas.drawCircle(center, center, radiusDp * density, outline);
     }
 
     /** Saves the image as a PNG, because ATAK loads widget icons only by address. */

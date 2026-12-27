@@ -64,6 +64,16 @@ public class PrefImportTest {
         assertFalse(enc.lanAllowCellular);
         assertFalse(enc.recordToGallery);
         assertTrue(enc.showStatusWidget);
+        assertFalse(enc.classicMapButton);
+    }
+
+    @Test public void theOldMapButtonCanBeChosen() {
+        load(new FakeSharedPreferences(), null);
+        String before = Prefs.snapshot(srv, enc);
+        load(new FakeSharedPreferences().put("classic_map_button", true), null);
+        assertTrue(enc.classicMapButton);
+        assertTrue(enc.copy().classicMapButton);
+        assertFalse("an import must notice the change", before.equals(Prefs.snapshot(srv, enc)));
     }
 
     @Test public void onlyTheIcuBlockIsRead() throws Exception {

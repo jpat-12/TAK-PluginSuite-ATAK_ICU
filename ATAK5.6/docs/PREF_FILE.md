@@ -127,6 +127,7 @@ suffix (for example `fps`), and then the default.
 | Key | Type | Values | Default |
 |---|---|---|---|
 | `show_status_widget` | B | `true` = show the live-status badge on the map | `true` |
+| `classic_map_button` | B | `true` = draw that badge as the ICU logo, as before 3.3.5; `false` = camera in a ring | `false` |
 | `stream_screen_off` | B | `true` = keep streaming when the screen is off | `false` |
 | `power_double_press` | B | `true` = double-press the power button to start/stop the broadcast (vibrates). The user must also press **Arm** once on the phone; a file cannot do that for them | `false` |
 
