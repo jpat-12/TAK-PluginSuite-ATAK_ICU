@@ -70,6 +70,8 @@ public final class ArmActivity extends Activity {
                         + (audio ? " and microphone" : "") + " to "
                         + ArmedCaptureService.destination(server)
                         + ", even with the screen off or the phone locked. Press twice again to stop.\n\n"
+                        + "If the screen is dark, don't press too fast: Android ignores a second press "
+                        + "that comes before the screen has lit up.\n\n"
                         + "One long vibration: live. Two: stopped. Three short: it could not start.\n\n"
                         + "Turn off your phone's own double-press shortcut for the power button "
                         + "(often called \"Quickly open camera\"), or it takes the press first.\n\n"

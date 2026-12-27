@@ -38,7 +38,7 @@ import java.io.FileOutputStream;
 
 /**
  * Persistent map-anchored status indicator — a camera button in the style of ATAK's own
- * map controls, with a small red/green status dot and a pulsing "LIVE" label while streaming, mirroring ATAK's built-in
+ * map controls, with a small red/amber/green status dot and a pulsing "LIVE" label while streaming, mirroring ATAK's built-in
  * "Display Connection Widget" (Settings › Network Preferences › Network Connection
  * Preferences). Lives in the plugin's own {@link LayoutWidget} (owned by
  * {@code ICUVideoMapComponent}, an {@code AbstractWidgetMapComponent}), so it renders
@@ -93,10 +93,15 @@ public class StreamStatusWidget implements AtakMapView.OnMapViewResizedListener 
 
     private final Context pluginContext;
     private boolean classic;
-    private Bitmap idleImage;
-    private Bitmap liveImage;
-    private Icon idleIcon;
-    private Icon liveIcon;
+    /** The dot: red, amber or green. Only LIVE shows the label. */
+    public enum State {
+        IDLE(0xFFE74C3C), CONNECTING(0xFFF5A623), LIVE(0xFF2ECC71);
+        final int dotColor;
+        State(int dotColor) { this.dotColor = dotColor; }
+    }
+
+    private final Bitmap[] images = new Bitmap[State.values().length];
+    private final Icon[] icons = new Icon[State.values().length];
     // ATAK's overlay scaling that the icons and label were last sized for.
     private float builtScale;
 
@@ -105,7 +110,7 @@ public class StreamStatusWidget implements AtakMapView.OnMapViewResizedListener 
     private final float marginXPx;
     private final float labelReservePx;
 
-    private boolean streaming;
+    private State state = State.IDLE;
     private boolean userPositioned;
     private float customX;
     private float customY;
@@ -121,7 +126,7 @@ public class StreamStatusWidget implements AtakMapView.OnMapViewResizedListener 
     private long pulseStartMs;
     private final Runnable pulseTick = new Runnable() {
         @Override public void run() {
-            if (!streaming) return;
+            if (state != State.LIVE) return;
             long elapsed = System.currentTimeMillis() - pulseStartMs;
             double phase = (elapsed % PULSE_PERIOD_MS) / (double) PULSE_PERIOD_MS;
             double wave = 0.5 - 0.5 * Math.cos(phase * 2 * Math.PI); // 0 -> 1 -> 0
@@ -243,12 +248,13 @@ public class StreamStatusWidget implements AtakMapView.OnMapViewResizedListener 
         relayout();
     }
 
-    public void setStreaming(boolean streaming) {
-        this.streaming = streaming;
+    public void setState(State now) {
+        if (state == now) return;
+        state = now;
         showIcon();
-        liveText.setVisible(streaming);
+        liveText.setVisible(state == State.LIVE);
         pulseHandler.removeCallbacks(pulseTick);
-        if (streaming) {
+        if (state == State.LIVE) {
             pulseStartMs = System.currentTimeMillis();
             pulseHandler.post(pulseTick);
         } else {
@@ -282,8 +288,10 @@ public class StreamStatusWidget implements AtakMapView.OnMapViewResizedListener 
         int size = Math.round(iconPx / scale);
         // A name per look: ATAK may keep the picture it first loaded from an address.
         String name = classic ? "icu_map_button_classic" : "icu_map_button";
-        idleIcon = toIcon(idleImage, name + "_idle.png", size);
-        liveIcon = toIcon(liveImage, name + "_live.png", size);
+        for (State s : State.values()) {
+            icons[s.ordinal()] = toIcon(images[s.ordinal()],
+                    name + "_" + s.name().toLowerCase(java.util.Locale.US) + ".png", size);
+        }
         showIcon();
 
         int textSize = Math.max(1, Math.round(LABEL_TEXT_DP * density / scale));
@@ -291,7 +299,7 @@ public class StreamStatusWidget implements AtakMapView.OnMapViewResizedListener 
     }
 
     private void showIcon() {
-        iconWidget.setIcon(streaming ? liveIcon : idleIcon);
+        iconWidget.setIcon(icons[state.ordinal()]);
         // Take taps on the "LIVE" label too, which reads as part of the button. Must come
         // after setIcon(), which resets the bounds to exactly the bitmap.
         int side = Math.round(iconPx / builtScale);
@@ -353,8 +361,8 @@ public class StreamStatusWidget implements AtakMapView.OnMapViewResizedListener 
     }
 
     private void drawImages() {
-        idleImage = classic ? drawClassicButton(0xFFE74C3C) : drawButton(0xFFE74C3C);
-        liveImage = classic ? drawClassicButton(0xFF2ECC71) : drawButton(0xFF2ECC71);
+        for (State s : State.values())
+            images[s.ordinal()] = classic ? drawClassicButton(s.dotColor) : drawButton(s.dotColor);
     }
 
     /** The button from before 3.3.5: the ICU logo with the status dot on its corner. */

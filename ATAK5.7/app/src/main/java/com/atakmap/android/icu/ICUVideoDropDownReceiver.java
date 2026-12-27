@@ -631,7 +631,7 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
                         ensureFeedUuid();
                         videoPublisher.publish(serverConfig, serverConfig.feedUuid);
                     }
-                    statusWidget.setStreaming(true);
+                    wasUp = false;
                     startNetworkMonitor();
                     updateLiveStatus(0);
                     // UsbCameraSource reports "open" as soon as the UVC device accepts
@@ -655,7 +655,7 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
                     klv.stop();
                     if (transports != null) transports.stopAll();
                     releaseWakeLock();
-                    statusWidget.setStreaming(false);
+                    statusWidget.setState(StreamStatusWidget.State.IDLE);
                     resetIdleUi();
                     if (usesPhoneCamera() && !screenIsOn())
                         setStatusError("Stopped: the screen went off");   // one short line fits
@@ -760,7 +760,7 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
         pipeline.stop();
         if (transports != null) { transports.stopAll(); transports = null; }
         releaseWakeLock();
-        statusWidget.setStreaming(false);
+        statusWidget.setState(StreamStatusWidget.State.IDLE);
         resetIdleUi();
     }
 
@@ -843,6 +843,7 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
         }
 
         setStatus("Network changed — reconnecting…");
+        statusWidget.setState(StreamStatusWidget.State.CONNECTING);
         Toast.makeText(pluginContext, "Network changed — reconnecting the stream…",
                 Toast.LENGTH_SHORT).show();
     }
@@ -924,14 +925,8 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
             if (s.live) listArmedStream(); else unlistArmedStream();
             if (isBroadcasting()) refreshKeepScreenOn();
             if (pipeline.isRunning()) return;        // the panel is showing its own camera
-            if (s.busy) {
-                broadcastButton.setImageResource(R.drawable.ic_stop);
-                broadcastButton.setBackgroundResource(R.drawable.bg_hud_button_danger);
-                broadcastLabel.setText(R.string.icu_stop);
-                liveDot.setVisibility(s.live ? View.VISIBLE : View.GONE);
-                setStatus(s.live ? "LIVE from the power button" : "Starting from the power button…");
-            } else {
-                resetIdleUi();
+            resetIdleUi();                           // shows a power-button stream if there is one
+            if (!s.busy) {
                 if (!s.note.isEmpty()) setStatusError(s.note);
                 else if (config.powerDoublePress && !s.armed)
                     setStatusError("Power button is not armed");
@@ -942,6 +937,7 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
     private void listArmedStream() {
         if (armedListed) {                           // e.g. the phone's own address changed
             sensor.setUrl(advertisedEndpoint().url);
+            showArmedOnMap();
             return;
         }
         armedListed = true;
@@ -951,7 +947,12 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
             ensureFeedUuid();
             videoPublisher.publish(serverConfig, serverConfig.feedUuid);
         }
-        statusWidget.setStreaming(true);
+        showArmedOnMap();
+    }
+
+    private void showArmedOnMap() {
+        statusWidget.setState(armed.status().reconnecting
+                ? StreamStatusWidget.State.CONNECTING : StreamStatusWidget.State.LIVE);
     }
 
     /** Also called before the settings change, while they still name the listed feed. If
@@ -963,7 +964,7 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
         if (serverConfig.pushEnabled()
                 && serverConfig.feedUuid != null && !serverConfig.feedUuid.isEmpty())
             videoPublisher.unpublish(serverConfig, serverConfig.feedUuid);
-        statusWidget.setStreaming(false);
+        statusWidget.setState(StreamStatusWidget.State.IDLE);
     }
 
     // ── Blackout (fake screen-off that keeps capture alive) ──────────────────────
@@ -1325,25 +1326,32 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
 
     // ── Status UI ────────────────────────────────────────────────────────────────
 
+    /** The current broadcast has reached its server at least once. */
+    private boolean wasUp;
+
     private void updateLiveStatus(int frames) {
         if (authFailureHandled) return;   // already auto-stopped; keep the error on screen
+        if (transports == null || !pipeline.isRunning()) return;   // a late frame after a stop
 
         // A server push that failed (e.g. bad credentials) isn't reaching anyone, even
         // though the encoder keeps producing frames — so stop the broadcast outright
         // instead of showing a false "LIVE". Transports only report a failure once they
         // have exhausted their redials, so a handover in progress doesn't land here.
-        String failure = (transports != null) ? transports.failureReason() : null;
+        String failure = transports.failureReason();
         if (failure != null) { handlePushFailure(failure); return; }
 
-        // Mid-redial: frames are being produced but nothing is reaching a viewer yet. Say
-        // so rather than showing LIVE over a connection that does not currently exist.
-        if (transports != null && transports.reconnecting()) {
-            setStatus("Reconnecting…");
+        // Dialing: frames are being produced but nothing is reaching a viewer yet. Say so,
+        // here and on the map, rather than LIVE over a connection that does not exist.
+        if (!transports.delivering()) {
+            setStatus(wasUp ? "Reconnecting…" : "Connecting…");
             liveDot.setVisibility(View.GONE);
+            statusWidget.setState(StreamStatusWidget.State.CONNECTING);
             return;
         }
+        wasUp = true;
+        statusWidget.setState(StreamStatusWidget.State.LIVE);
 
-        int viewers = (transports != null) ? transports.totalViewers() : 0;
+        int viewers = transports.totalViewers();
         StringBuilder s = new StringBuilder("LIVE · ").append(config.resolution.label);
         if (viewers > 0) s.append(" · ").append(viewers).append(" viewer(s)");
         else if (frames > 0) s.append(" · streaming");
@@ -1384,6 +1392,18 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
         refreshPreviewButton();
         if (authBadge != null) authBadge.setVisibility(View.GONE);
         setStatus(pluginContext.getString(R.string.icu_status_idle));
+        if (armed.status().busy) showArmedStream(armed.status());
+    }
+
+    /** The panel is idle but the power button's stream is running: say so, and offer Stop. */
+    private void showArmedStream(ArmedLink.Status s) {
+        broadcastButton.setImageResource(R.drawable.ic_stop);
+        broadcastButton.setBackgroundResource(R.drawable.bg_hud_button_danger);
+        broadcastLabel.setText(R.string.icu_stop);
+        liveDot.setVisibility(s.live && !s.reconnecting ? View.VISIBLE : View.GONE);
+        setStatus(!s.live ? "Starting from the power button…"
+                : s.reconnecting ? "Reconnecting the power button stream…"
+                : "LIVE from the power button");
     }
 
     private void refreshDestBadge() {
@@ -1718,7 +1738,7 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
                     Integer.toString(config.fovRangeM), android.text.InputType.TYPE_CLASS_NUMBER);
 
             // Stream microphone audio as a second (AAC) track.
-            final CharSequence[] audioOpts = { "Off", "On" };
+            final CharSequence[] audioOpts = { "Off", "On (RTMP sends no sound)" };
             final int[] audioSel = { config.streamAudio ? 1 : 0 };
             final Button audioBtn = addPicker(ctx, videoCard, "Stream audio (mic)", audioOpts[audioSel[0]]);
             audioBtn.setOnClickListener(x -> picker(ctx, "Stream audio (mic)", audioOpts,

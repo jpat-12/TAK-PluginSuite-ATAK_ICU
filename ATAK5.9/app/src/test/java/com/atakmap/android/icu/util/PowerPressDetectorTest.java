@@ -76,4 +76,49 @@ public class PowerPressDetectorTest {
         d.onScreenFlip(5_000);
         assertFalse(d.onScreenFlip(4_900));
     }
+
+    // Times from a Pixel 7: two presses 250 ms apart from a dark screen. Android announces
+    // "on" at once and "off" 1.28 s later, when the screen has finished fading.
+
+    @Test
+    public void doublePressFromADarkScreen() {
+        PowerPressDetector d = new PowerPressDetector(700, 1500);
+        assertFalse(d.onScreenOn(53_178));
+        assertTrue(d.onAsleep(53_440));
+        assertFalse("the same press, announced late", d.onScreenOff(54_462));
+    }
+
+    @Test
+    public void lateOffDoesNotPairWithTheNextPress() {
+        PowerPressDetector d = new PowerPressDetector(700, 1500);
+        d.onScreenOn(1_000);
+        assertTrue(d.onAsleep(1_250));
+        assertFalse(d.onScreenOff(2_900));     // a slow fade, past the cooldown
+        assertFalse(d.onScreenOn(3_200));      // one press to look at the phone
+    }
+
+    @Test
+    public void stoppingFromADarkScreenWorksTheSameWay() {
+        PowerPressDetector d = new PowerPressDetector(700, 1500);
+        d.onScreenOn(1_000);
+        assertTrue(d.onAsleep(1_250));
+        d.onScreenOff(2_300);
+        assertFalse(d.onScreenOn(60_000));
+        assertTrue(d.onAsleep(60_300));
+    }
+
+    @Test
+    public void doublePressWithTheScreenLitStillWorks() {
+        PowerPressDetector d = new PowerPressDetector(700, 1500);
+        assertFalse(d.onScreenOff(1_000));
+        assertTrue(d.onScreenOn(1_020));
+        assertFalse(d.onScreenOff(1_600));     // third press, cooling down
+    }
+
+    @Test
+    public void lookingAtThePhoneAndPuttingItAwayDoesNothing() {
+        PowerPressDetector d = new PowerPressDetector(700, 1500);
+        assertFalse(d.onScreenOn(1_000));
+        assertFalse(d.onScreenOff(6_000));
+    }
 }
