@@ -15,6 +15,10 @@
   at each try, and gives up after about half a minute.
 - One dropped connection is still redialed at once.
 - Tested on a computer against test servers and MediaMTX 1.15.0. Not yet tried on a phone.
+- **You can have the old map button back.** Settings > Display & power > "Status badge look"
+  switches between the camera in a ring and the ICU logo used before 3.3.5. The ring stays the
+  default. The logo is now the size it was meant to be and lined up under the zoom control.
+  Device management and `.pref` files can set it with `classic_map_button`.
 
 ## 3.3.7 — 2026-12-26
 

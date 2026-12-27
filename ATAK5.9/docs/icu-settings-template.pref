@@ -79,6 +79,7 @@
 
     <!-- ═════════════════════ DISPLAY & POWER ══════════════════════ -->
     <entry key="show_status_widget" class="class java.lang.Boolean">true</entry>
+    <entry key="classic_map_button" class="class java.lang.Boolean">false</entry>
     <!-- true = keep streaming with the screen off -->
     <entry key="stream_screen_off" class="class java.lang.Boolean">false</entry>
     <!-- true = double-press the power button to start/stop the broadcast -->

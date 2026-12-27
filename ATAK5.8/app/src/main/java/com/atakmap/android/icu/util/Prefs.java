@@ -87,6 +87,7 @@ public final class Prefs {
         srv.feedUuid   = r.getString(FEED_UUID, "");
 
         enc.showStatusWidget = r.getBoolean(SHOW_STATUS_WIDGET, true);
+        enc.classicMapButton = r.getBoolean(CLASSIC_MAP_BUTTON, false);
         enc.streamWithScreenOff = r.getBoolean(STREAM_SCREEN_OFF, false);
         enc.powerDoublePress = r.getBoolean(POWER_DOUBLE_PRESS, false);
         enc.fovRefreshSec  = Math.max(1, r.getInt(FOV_REFRESH_SEC, 3));
@@ -161,6 +162,7 @@ public final class Prefs {
                 .putString(FEED_UUID, srv.feedUuid == null ? "" : srv.feedUuid)
                 .putString(PUSH_PROTOCOL, srv.pushProtocol.name())
                 .putBoolean(SHOW_STATUS_WIDGET, enc.showStatusWidget)
+                .putBoolean(CLASSIC_MAP_BUTTON, enc.classicMapButton)
                 .putBoolean(STREAM_SCREEN_OFF, enc.streamWithScreenOff)
                 .putBoolean(POWER_DOUBLE_PRESS, enc.powerDoublePress)
                 .putInt(FOV_REFRESH_SEC, enc.fovRefreshSec)
@@ -208,7 +210,8 @@ public final class Prefs {
         return srv.destination + "|" + srv.alias + "|" + srv.host + "|" + srv.streamPath
                 + "|" + srv.username + "|" + srv.password + "|" + srv.serverPort
                 + "|" + srv.srtPassphrase + "|" + srv.feedUuid + "|" + srv.pushProtocol
-                + "|" + enc.showStatusWidget + "|" + enc.streamWithScreenOff
+                + "|" + enc.showStatusWidget + "|" + enc.classicMapButton
+                + "|" + enc.streamWithScreenOff
                 + "|" + enc.powerDoublePress
                 + "|" + enc.fovRefreshSec + "|" + enc.fovRangeM
                 + "|" + enc.recordHeight + "|" + enc.recordFps + "|" + enc.networkCameraUrl

@@ -192,6 +192,7 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
         }
         refreshDestBadge();
         refreshDestToggle();
+        statusWidget.setClassic(config.classicMapButton);
         statusWidget.setEnabled(config.showStatusWidget);
         applyPowerDoublePress(false);
         atakContext().registerReceiver(screenOff,       // system-only broadcast: no export flag
@@ -1423,6 +1424,7 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
         // The settings page stages its own copy of every field; after an import that
         // copy is stale, and saving it would undo the import.
         hideSettingsPage();
+        statusWidget.setClassic(config.classicMapButton);
         statusWidget.setEnabled(config.showStatusWidget);
         applyPowerDoublePress(false);
         refreshDestBadge();
@@ -1727,6 +1729,9 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
             final CharSequence[] widgetOpts = { "On", "Off" };
             final int[] widgetSel = { config.showStatusWidget ? 0 : 1 };
             final Button widgetBtn = addPicker(ctx, dispCard, "Status badge", widgetOpts[widgetSel[0]]);
+            final CharSequence[] mapBtnOpts = { "Camera in a ring", "ICU logo (old button)" };
+            final int[] mapBtnSel = { config.classicMapButton ? 1 : 0 };
+            final Button mapBtn = addPicker(ctx, dispCard, "Status badge look", mapBtnOpts[mapBtnSel[0]]);
             final CharSequence[] screenOpts = { "No — keep screen on", "Yes — needs Power button start/stop armed" };
             final int[] screenSel = { config.streamWithScreenOff ? 1 : 0 };
             final Button screenBtn = addPicker(ctx, dispCard, "Keep streaming when screen off",
@@ -1791,6 +1796,8 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
             camBtn.setOnClickListener(x -> picker(ctx, ps(R.string.icu_camera), camOpts, i -> { sel[5] = i; camBtn.setText(camOpts[i]); }));
             widgetBtn.setOnClickListener(x -> picker(ctx, "Status badge", widgetOpts,
                     i -> { widgetSel[0] = i; widgetBtn.setText(widgetOpts[i]); }));
+            mapBtn.setOnClickListener(x -> picker(ctx, "Status badge look", mapBtnOpts,
+                    i -> { mapBtnSel[0] = i; mapBtn.setText(mapBtnOpts[i]); }));
             screenBtn.setOnClickListener(x -> picker(ctx, "Keep streaming when screen off", screenOpts,
                     i -> { screenSel[0] = i; screenBtn.setText(screenOpts[i]); }));
 
@@ -1877,6 +1884,7 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
                 config.fovRefreshSec = Math.max(1, intOf(fovRefresh, 3));
                 config.fovRangeM = Math.max(1, intOf(fovRange, 100));
                 config.showStatusWidget = widgetSel[0] == 0;
+                config.classicMapButton = mapBtnSel[0] == 1;
                 config.streamWithScreenOff = screenSel[0] == 1;
                 config.powerDoublePress = powerSel[0] == 1;
 
@@ -1887,6 +1895,7 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
                 Prefs.saveProfile(atakContext(), sel[0] == 1
                         ? MediaServerConfig.Destination.LAN : MediaServerConfig.Destination.SERVER,
                         profiles[1 - sel[0]]);
+                statusWidget.setClassic(config.classicMapButton);
                 statusWidget.setEnabled(config.showStatusWidget);
                 applyPowerDoublePress(true);
                 if (isBroadcasting()) refreshKeepScreenOn();

@@ -67,6 +67,9 @@ public class EncoderConfig {
     /** Whether the persistent on-map broadcast-status badge is shown. Default on. */
     public boolean showStatusWidget = true;
 
+    /** Draw the map button as the ICU logo, as before 3.3.5, instead of the camera in a ring. */
+    public boolean classicMapButton = false;
+
     /** Capture and stream microphone audio (AAC) alongside the video. Default on. */
     public boolean streamAudio = true;
 
@@ -144,6 +147,7 @@ public class EncoderConfig {
         c.networkCameraUrl = networkCameraUrl;
         c.rotationDegrees = rotationDegrees;
         c.showStatusWidget = showStatusWidget;
+        c.classicMapButton = classicMapButton;
         c.streamAudio     = streamAudio;
         c.streamWithScreenOff = streamWithScreenOff;
         c.powerDoublePress = powerDoublePress;

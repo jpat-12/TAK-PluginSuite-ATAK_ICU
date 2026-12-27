@@ -76,6 +76,8 @@ public final class PrefKeys {
 
     // ── DISPLAY & POWER ─────────────────────────────────────────────────────────
     public static final String SHOW_STATUS_WIDGET = "show_status_widget";
+    /** Draw the map button as the ICU logo, as before 3.3.5. Default false. */
+    public static final String CLASSIC_MAP_BUTTON = "classic_map_button";
     public static final String STREAM_SCREEN_OFF  = "stream_screen_off";
     /** Double-press the power button to start/stop the broadcast. Opt-in. */
     public static final String POWER_DOUBLE_PRESS = "power_double_press";
