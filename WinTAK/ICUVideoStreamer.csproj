@@ -24,7 +24,7 @@
       msbuild ICUVideoStreamer.sln -p:Configuration=Release -p:Platform=x64 -p:WinTakSdkVersion=5.7.0.<build> -p:WinTakDir="<that WinTAK>"
   -->
   <PropertyGroup>
-    <WpkVersion Condition="'$(WpkVersion)' == ''">1.0.3</WpkVersion>
+    <WpkVersion Condition="'$(WpkVersion)' == ''">1.0.4</WpkVersion>
     <WinTakSdkVersion Condition="'$(WinTakSdkVersion)' == ''">5.6.0.151</WinTakSdkVersion>
   </PropertyGroup>
 

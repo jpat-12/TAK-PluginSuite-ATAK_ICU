@@ -65,7 +65,7 @@ Callsign, team, role, and TAK server connection are read directly from WinTAK �
 
 ```
 VideoStreamModule.cs       MEF entry point — also creates the floating status widget at load
-VideoStreamButton.cs       Home ribbon button (VISTA Tools group)
+VideoStreamButton.cs       Home ribbon button (ICU group)
 VideoStreamDockPane.cs     ViewModel — imports ILocationService + ICotMessageSender
 VideoStreamView.xaml       Dock pane UI
 StreamStatusWidget.xaml    Floating plugin-icon HUD (owned overlay window); click=open, drag=move

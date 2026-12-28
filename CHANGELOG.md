@@ -1,5 +1,10 @@
 # Changelog
 
+## WinTAK-ICU 1.0.4 — 2026-12-28
+
+- **The button is now in a group called "ICU"** on WinTAK's Home tab. The group was called
+  "VISTA Tools". Your settings and the panel stay as they were.
+
 ## WinTAK-ICU 1.0.3 — 2026-12-28
 
 - **The panel always shows what is streamed.** With Screen Share saved in Settings, the panel
