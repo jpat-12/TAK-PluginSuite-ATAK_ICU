@@ -73,6 +73,14 @@ namespace ICUVideoStreamer.Models
                 ? FfmpegPath
                 : BundledFfmpegPath;
 
+        /// <summary>No FFmpeg to run: none chosen in Settings, and none packed with the plugin
+        /// (the release .wpk files have none).</summary>
+        public bool FfmpegMissing => !File.Exists(ResolvedFfmpegPath);
+
+        public const string FfmpegMissingText =
+            "FFmpeg is missing, so there is no video. Download it from ffmpeg.org, then open "
+            + "Settings > Stream and choose ffmpeg.exe.";
+
         // ── Derived URLs ─────────────────────────────────────────────────────────
 
         /// <summary>
@@ -275,6 +283,12 @@ namespace ICUVideoStreamer.Models
                          + "for video (e.g. 5004).";
             }
 
+            // FFmpeg ends the whole stream when it can't write the recording.
+            if (EnableRecording && (string.IsNullOrWhiteSpace(RecordingPath) || !Directory.Exists(RecordingPath)))
+                return "Recording is on, but its folder "
+                     + (string.IsNullOrWhiteSpace(RecordingPath) ? "isn't set" : "doesn't exist: " + RecordingPath)
+                     + ". Choose a folder in Settings, or turn recording off.";
+
             string ca = TlsCaFile;
             if (ca != null)
             {
@@ -346,6 +360,18 @@ namespace ICUVideoStreamer.Models
                     new DataContractJsonSerializer(typeof(AppSettings)).WriteObject(fs, this);
             }
             catch { }
+        }
+
+        /// <summary>
+        /// Saves only the chosen camera and Screen Share, so the panel opens with them next time.
+        /// Merged into the file on disk, because the floating widget saves its position there.
+        /// </summary>
+        public void SaveSource()
+        {
+            var onDisk = Load();
+            onDisk.VideoDevice       = VideoDevice;
+            onDisk.EnableScreenShare = EnableScreenShare;
+            onDisk.Save();
         }
 
         // ── DPAPI helpers ─────────────────────────────────────────────────────────

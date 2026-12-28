@@ -1,5 +1,22 @@
 # Changelog
 
+## WinTAK-ICU 1.0.3 — 2026-12-28
+
+- **The panel always shows what is streamed.** With Screen Share saved in Settings, the panel
+  showed a camera while **Start Stream** sent the whole desktop. The box could also be changed
+  during a stream. The panel and the stream now use the same source, it is locked while
+  streaming, and the panel and status bar say when it is your whole screen.
+- **Recording no longer stops the stream.** With cameras that send raw video, turning on
+  recording ended the stream at once. The recording is now encoded. If its folder is missing,
+  ICU says so before it starts.
+- **Your camera is remembered.** The panel used to turn on the first camera it found. It now
+  opens with the camera you chose last, and turns on no other.
+- **It says when FFmpeg is missing**, and where to get it, in the middle of the panel.
+- Video goes out in a colour format phones can play (4:2:0). Some cameras and all screen
+  shares went out in one that many can't.
+- **Stop always stops.** FFmpeg is ended if it ignores the request, and when WinTAK closes.
+- Not yet run inside WinTAK.
+
 ## 3.3.10 — 2026-12-27
 
 ### ATAK-ICU, all trees

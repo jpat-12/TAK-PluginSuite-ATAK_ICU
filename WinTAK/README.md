@@ -22,7 +22,7 @@ Part of the TAK-PluginSuite-ICU suite. A WinTAK plugin for live video streaming 
 ## Requirements
 
 - WinTAK, in the exact version the plugin was built for
-- [FFmpeg](https://ffmpeg.org/download.html) — set path in Settings → Stream
+- [FFmpeg](https://ffmpeg.org/download.html). The `.wpk` doesn't include it, and there is no video without it. Set its path in Settings → Stream
 
 ## Installation
 
@@ -73,6 +73,8 @@ StreamStatusHub.cs         One shared streaming flag the pane writes and the wid
 SettingsWindow.xaml        settings dialog
 Services/
   StreamingService.cs      FFmpeg subprocess management
+  FfmpegArguments.cs       Builds the FFmpeg command line
+  VideoSourceSelection.cs  The one place that says what is streamed: a camera or the screen
   KlvService.cs            Camera data (KLV) for SRT and UDP streams
   UrlRedactor.cs           Keeps passwords out of links and logs
 Cot/

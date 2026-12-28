@@ -17,6 +17,11 @@ About an hour. Run it once per server type and fill in the result column. Use a 
 | 9 | Pull the network cable for 30 s | Status shows the stream ended. Start works again once the network is back | | |
 | 10 | Stop, then close WinTAK | Marker goes stale after about a minute. No `ffmpeg.exe` left in Task Manager | | |
 | 11 | Set Windows to German regional format, repeat 2 | Marker is still in the right place | | |
+| 12 | Turn on Screen Share in Settings, save, restart WinTAK, open the pane | Screen Share is ticked and the camera stays off. Start says you are sharing your whole screen | | |
+| 13 | While streaming, try to change the camera or Screen Share | Both are greyed out | | |
+| 14 | Turn on recording and stream a camera | The stream keeps running, and the MP4 plays after Stop | | |
+| 15 | Choose the second camera, restart WinTAK, open the pane | The second camera is selected. The first never turns on | | |
+| 16 | Close WinTAK while streaming | The stream ends. No `ffmpeg.exe` left in Task Manager | | |
 
 Write down: WinTAK version, plugin version, server and media server versions, FFmpeg version, and the delay from camera to phone in step 5.
 
