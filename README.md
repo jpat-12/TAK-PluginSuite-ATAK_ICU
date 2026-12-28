@@ -8,7 +8,7 @@ There are two separate plugins here:
 | Plugin | Runs on | Ready to install? |
 |---|---|---|
 | **ATAK-ICU** | Android, with ATAK 5.6, 5.7, 5.8 or 5.9 | Yes for 5.6 to 5.8, from [Releases](https://github.com/jpat-12/TAK-PluginSuite-ATAK_ICU/releases). For 5.9, build it yourself |
-| **WinTAK-ICU** | Windows, with WinTAK 5.6 | No download yet. [Build it yourself](WinTAK/README.md) |
+| **WinTAK-ICU** | Windows, with WinTAK 5.6, 5.7, 5.8 or 5.9 | From release 3.3.10 on, as a `.wpk` file in [Releases](https://github.com/jpat-12/TAK-PluginSuite-ATAK_ICU/releases). It hasn't been run inside WinTAK yet. [How to install or build it](WinTAK/README.md) |
 
 ![How video gets from the camera to other people's maps](docs/flow-tak-pluginsuite-icu.png)
 
@@ -98,7 +98,7 @@ ATAK version, because each builds against its own SDK.
 | [`ATAK5.8/`](ATAK5.8/README.md) | ATAK-CIV 5.8.0.4 |
 | [`ATAK5.7/`](ATAK5.7/README.md) | ATAK-CIV 5.7.0.7 |
 | [`ATAK5.6/`](ATAK5.6/README.md) | ATAK-CIV 5.6.0 |
-| [`WinTAK/`](WinTAK/README.md) | WinTAK 5.6 (C#, Visual Studio 2022) |
+| [`WinTAK/`](WinTAK/README.md) | WinTAK 5.6, 5.7, 5.8 and 5.9, one build for each (C#, Visual Studio 2022) |
 
 To build for Android you need JDK 17, the Android SDK, and the matching ATAK-CIV SDK from
 [tak.gov](https://tak.gov) (free account).
