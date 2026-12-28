@@ -196,9 +196,7 @@ namespace ICUVideoStreamer.Services
             // Fallback: ask FFmpeg to list DirectShow devices
             try
             {
-                string exe = (!string.IsNullOrWhiteSpace(ffmpegPath) && File.Exists(ffmpegPath))
-                    ? ffmpegPath
-                    : AppSettings.BundledFfmpegPath;
+                string exe = AppSettings.ResolveFfmpeg(ffmpegPath);
                 var p = new Process
                 {
                     StartInfo = new ProcessStartInfo

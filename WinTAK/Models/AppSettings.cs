@@ -68,18 +68,28 @@ namespace ICUVideoStreamer.Models
             Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location),
             "ffmpeg", "ffmpeg.exe");
 
-        public string ResolvedFfmpegPath =>
-            !string.IsNullOrWhiteSpace(FfmpegPath) && File.Exists(FfmpegPath)
-                ? FfmpegPath
-                : BundledFfmpegPath;
+        public string ResolvedFfmpegPath => ResolveFfmpeg(FfmpegPath);
 
-        /// <summary>No FFmpeg to run: none chosen in Settings, and none packed with the plugin
-        /// (the release .wpk files have none).</summary>
+        /// <summary>The FFmpeg to run: the one chosen in Settings if it is really there, otherwise
+        /// the one packed with the plugin. A path left over from an older version (moved, deleted,
+        /// or a zip or folder picked by mistake) must never stop the video.</summary>
+        public static string ResolveFfmpeg(string chosen)
+        {
+            chosen = (chosen ?? "").Trim().Trim('"');
+            string name = chosen.Substring(chosen.LastIndexOfAny(new[] { '\\', '/' }) + 1);
+            bool usable = name.StartsWith("ffmpeg", StringComparison.OrdinalIgnoreCase)
+                       && name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                       && File.Exists(chosen);
+            return usable ? chosen : BundledFfmpegPath;
+        }
+
+        /// <summary>No FFmpeg to run. The .wpk includes one, so the installation is damaged
+        /// (antivirus removing it is the likely cause) or it is a developer build.</summary>
         public bool FfmpegMissing => !File.Exists(ResolvedFfmpegPath);
 
         public const string FfmpegMissingText =
-            "FFmpeg is missing, so there is no video. Download it from ffmpeg.org, then open "
-            + "Settings > Stream and choose ffmpeg.exe.";
+            "ICU's video program (ffmpeg.exe) is missing, so there is no video. Install the ICU "
+            + "plugin again. If it goes missing again, check whether your antivirus removed it.";
 
         // ── Derived URLs ─────────────────────────────────────────────────────────
 

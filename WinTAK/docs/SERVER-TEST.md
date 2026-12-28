@@ -2,7 +2,7 @@
 
 About an hour. Run it once per server type and fill in the result column. Use a test server and a made-up callsign.
 
-**You need:** a Windows PC with WinTAK, this plugin and FFmpeg; a media server (MediaMTX comes with OpenTAKServer and with infra-TAK); an ATAK phone on the same TAK server and channel as the viewer.
+**You need:** a Windows PC with WinTAK and this plugin, and no other FFmpeg; a media server (MediaMTX comes with OpenTAKServer and with infra-TAK); an ATAK phone on the same TAK server and channel as the viewer.
 
 | # | Do this | Pass when | OpenTAKServer | TAK Server |
 |---|---|---|---|---|
@@ -22,6 +22,8 @@ About an hour. Run it once per server type and fill in the result column. Use a 
 | 14 | Turn on recording and stream a camera | The stream keeps running, and the MP4 plays after Stop | | |
 | 15 | Choose the second camera, restart WinTAK, open the pane | The second camera is selected. The first never turns on | | |
 | 16 | Close WinTAK while streaming | The stream ends. No `ffmpeg.exe` left in Task Manager | | |
+| 17 | On a PC with no internet and no FFmpeg, install the `.wpk` as a normal user, restart, open the pane | The camera picture shows. Nothing asks for FFmpeg | | |
+| 18 | In Settings → Stream, set the FFmpeg path to a file that doesn't exist, save, start a stream | It streams. Settings says it uses the FFmpeg that comes with ICU | | |
 
 Write down: WinTAK version, plugin version, server and media server versions, FFmpeg version, and the delay from camera to phone in step 5.
 

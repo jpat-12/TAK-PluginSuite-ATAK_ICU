@@ -22,7 +22,7 @@ Part of the TAK-PluginSuite-ICU suite. A WinTAK plugin for live video streaming 
 ## Requirements
 
 - WinTAK, in the exact version the plugin was built for
-- [FFmpeg](https://ffmpeg.org/download.html). The `.wpk` doesn't include it, and there is no video without it. Set its path in Settings → Stream
+- Nothing else. The `.wpk` includes [FFmpeg](https://ffmpeg.org), so it also works on a PC without internet. To use your own `ffmpeg.exe`, set its path in Settings → Stream
 
 ## Installation
 
@@ -45,7 +45,7 @@ msbuild ICUVideoStreamer.sln -p:Configuration=Release -p:Platform=x64
 | `SignThumbprint` | none | sign the DLL with a code-signing certificate from the Windows certificate store |
 | `DeployPlugin` | `true` | `false` stops Debug builds from copying the plugin into `<WinTakDir>\Plugins\` |
 
-For the default version, the WinTAK DLLs can also sit in `libs\` (git-ignored; list in `ICUVideoStreamer.csproj`). Put `ffmpeg.exe` in `ffmpeg\` to include it in the build and the `.wpk`.
+For the default version, the WinTAK DLLs can also sit in `libs\` (git-ignored; list in `ICUVideoStreamer.csproj`). A Release build also needs FFmpeg for the `.wpk`: run `python get-ffmpeg.py` once. It downloads a fixed version (109 MB), checks its SHA-256 and puts it in `ffmpeg\` (git-ignored).
 
 ### Tests
 
@@ -55,7 +55,7 @@ For the default version, the WinTAK DLLs can also sit in `libs\` (git-ignored; l
 
 | Tab | What to configure |
 |-----|------------------|
-| **Stream** | Protocol, URL, stream key, credentials, FFmpeg path |
+| **Stream** | Protocol, URL, stream key, credentials, your own FFmpeg (optional) |
 | **Video** | Codec, resolution, frame rate, bitrate, recording |
 | **Audio** | Device, codec, bitrate |
 

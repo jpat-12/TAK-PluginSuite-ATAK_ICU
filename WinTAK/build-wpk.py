@@ -5,15 +5,18 @@ Called by the PackageWpk target in ICUVideoStreamer.csproj, or by hand:
   python build-wpk.py <version> <WinTAK version> <dll path> <output .wpk>
 
 A .wpk is a zip: manifest.xml, icon.png, and the plugin under plugin/x64/ICUVideoStreamer/.
-If ffmpeg/ffmpeg.exe is next to the DLL it goes in too; otherwise users set their own FFmpeg
-path in Settings.
+FFmpeg goes in too, with its licence, so users install nothing else. Get it once with
+`python get-ffmpeg.py`. Without it, or with a different build of it, this script fails.
 """
+import hashlib
 import sys
 import zipfile
 from pathlib import Path
 from xml.sax.saxutils import escape
 
 NAME = "ICUVideoStreamer"
+# ffmpeg.exe from the archive pinned in get-ffmpeg.py. Change both together.
+FFMPEG_SHA256 = "228d7a8556258de907fdb55f36850078ebc7680b84ec30d84ea02e99bec1d1eb"
 
 
 def main() -> None:
@@ -39,17 +42,25 @@ def main() -> None:
   </metadata>
 </wintakPluginPackage>"""
 
+    here = Path(__file__).resolve().parent
     folder = f"plugin/x64/{NAME}"
-    icon = Path(__file__).resolve().parent / "assets" / "Large.png"
-    ffmpeg = dll.parent / "ffmpeg" / "ffmpeg.exe"
+    icon = here / "assets" / "Large.png"
+    ffmpeg = here / "ffmpeg"
+    for name in ("ffmpeg.exe", "LICENSE.txt", "README.txt"):
+        if not (ffmpeg / name).is_file():
+            sys.exit(f"{ffmpeg / name} is missing; run: python get-ffmpeg.py")
+    if hashlib.sha256((ffmpeg / "ffmpeg.exe").read_bytes()).hexdigest() != FFMPEG_SHA256:
+        sys.exit(f"{ffmpeg / 'ffmpeg.exe'} is not the pinned build; run: python get-ffmpeg.py")
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("manifest.xml", manifest.encode("utf-8"))
         z.write(icon, "icon.png")
         z.write(dll, f"{folder}/{NAME}.dll")
-        if ffmpeg.is_file():
-            z.write(ffmpeg, f"{folder}/ffmpeg/ffmpeg.exe")
-        else:
-            print("note: no ffmpeg.exe in this package; users set the FFmpeg path in Settings")
+        # AppSettings.BundledFfmpegPath looks here. The GPL asks for the licence and the source
+        # links to travel with the exe.
+        z.write(ffmpeg / "ffmpeg.exe", f"{folder}/ffmpeg/ffmpeg.exe")
+        z.write(ffmpeg / "LICENSE.txt", f"{folder}/ffmpeg/LICENSE.txt")
+        z.write(ffmpeg / "README.txt", f"{folder}/ffmpeg/README.txt")
+        z.write(here / "THIRD-PARTY.md", f"{folder}/ffmpeg/THIRD-PARTY.txt")
     print(f"WPK written: {out}")
 
 

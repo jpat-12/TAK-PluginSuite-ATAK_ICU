@@ -24,7 +24,6 @@ libs/
 *.p12
 *.pem
 
-# Bundled FFmpeg binary — large binary, not tracked in git.
-# Download via: Invoke-WebRequest https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip
-# Extract bin/ffmpeg.exe -> ffmpeg/ffmpeg.exe
+# FFmpeg that ships in the .wpk — large binary, not tracked in git.
+# Get the pinned, checksummed build with: python get-ffmpeg.py
 ffmpeg/

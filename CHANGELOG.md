@@ -1,5 +1,15 @@
 # Changelog
 
+## WinTAK-ICU 1.0.5 — 2026-12-28
+
+- **Nothing to install besides the plugin.** The `.wpk` now includes FFmpeg 8.1.1, so ICU has
+  video right after you restart WinTAK, also without internet. The file is about 40 MB.
+- **An old FFmpeg path can't break it.** If the path in Settings is empty or wrong, ICU uses
+  its own FFmpeg. A path to a working `ffmpeg.exe` still wins.
+- A Release build now fails when FFmpeg is missing, instead of making a `.wpk` without video.
+- FFmpeg is a separate program under the GPL, version 3. Its licence and source links are in
+  the plugin's `ffmpeg` folder and in `WinTAK/THIRD-PARTY.md`.
+
 ## WinTAK-ICU 1.0.4 — 2026-12-28
 
 - **The button is now in a group called "ICU"** on WinTAK's Home tab. The group was called
