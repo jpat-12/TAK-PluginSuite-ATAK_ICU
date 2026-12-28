@@ -28,7 +28,7 @@ Part of the TAK-PluginSuite-ICU suite. A WinTAK plugin for live video streaming 
 
 ### Release (.wpk)
 
-From release 3.3.10 on, [Releases](https://github.com/jpat-12/TAK-PluginSuite-ATAK_ICU/releases) has a `.wpk` for WinTAK 5.6, 5.7, 5.8 and 5.9. A `.wpk` only loads in the WinTAK version named in its file name. For WinTAK 5.9, that is `WinTAK-Plugin-ICU-1.0.4-5.9-civ-release.wpk`. None of them has been run inside WinTAK yet.
+From release 3.3.10 on, [Releases](https://github.com/jpat-12/TAK-PluginSuite-ATAK_ICU/releases) has a `.wpk` for WinTAK 5.6, 5.7, 5.8 and 5.9. A `.wpk` only loads in the WinTAK version named in its file name. For WinTAK 5.9, that is `WinTAK-Plugin-ICU-1.0.5-5.9-civ-release.wpk`. None of them has been run inside WinTAK yet.
 
 Import it in WinTAK's Plugin Manager and restart WinTAK. **WinTAK-ICU** appears in Home → ICU.
 
