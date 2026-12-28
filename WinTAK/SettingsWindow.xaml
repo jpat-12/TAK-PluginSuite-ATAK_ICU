@@ -184,7 +184,7 @@
                                          Visibility="Collapsed"/>
                             </Grid>
                         </DockPanel>
-                        <Label Content="FFmpeg Path (optional — leave blank to use bundled)"/>
+                        <Label Content="FFmpeg path (optional; ICU comes with its own)"/>
                         <DockPanel Margin="0,0,0,6">
                             <Button DockPanel.Dock="Right" Content="Browse..."
                                     Click="BrowseFfmpeg_Click" Width="70"/>

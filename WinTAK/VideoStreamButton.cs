@@ -9,7 +9,7 @@ namespace ICUVideoStreamer
         LargeImage = "pack://application:,,,/ICUVideoStreamer;component/assets/ic_launcher.png",
         SmallImage = "pack://application:,,,/ICUVideoStreamer;component/assets/ic_launcher.png",
         Tab        = "Home",
-        TabGroup   = "VISTA Tools",
+        TabGroup   = "ICU",
         ToolTip    = "Open the Video Stream plugin")]
     [Export(typeof(Button))]
     public class VideoStreamButton : Button

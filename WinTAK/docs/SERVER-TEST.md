@@ -2,7 +2,7 @@
 
 About an hour. Run it once per server type and fill in the result column. Use a test server and a made-up callsign.
 
-**You need:** a Windows PC with WinTAK, this plugin and FFmpeg; a media server (MediaMTX comes with OpenTAKServer and with infra-TAK); an ATAK phone on the same TAK server and channel as the viewer.
+**You need:** a Windows PC with WinTAK and this plugin, and no other FFmpeg; a media server (MediaMTX comes with OpenTAKServer and with infra-TAK); an ATAK phone on the same TAK server and channel as the viewer.
 
 | # | Do this | Pass when | OpenTAKServer | TAK Server |
 |---|---|---|---|---|
@@ -17,6 +17,13 @@ About an hour. Run it once per server type and fill in the result column. Use a 
 | 9 | Pull the network cable for 30 s | Status shows the stream ended. Start works again once the network is back | | |
 | 10 | Stop, then close WinTAK | Marker goes stale after about a minute. No `ffmpeg.exe` left in Task Manager | | |
 | 11 | Set Windows to German regional format, repeat 2 | Marker is still in the right place | | |
+| 12 | Turn on Screen Share in Settings, save, restart WinTAK, open the pane | Screen Share is ticked and the camera stays off. Start says you are sharing your whole screen | | |
+| 13 | While streaming, try to change the camera or Screen Share | Both are greyed out | | |
+| 14 | Turn on recording and stream a camera | The stream keeps running, and the MP4 plays after Stop | | |
+| 15 | Choose the second camera, restart WinTAK, open the pane | The second camera is selected. The first never turns on | | |
+| 16 | Close WinTAK while streaming | The stream ends. No `ffmpeg.exe` left in Task Manager | | |
+| 17 | On a PC with no internet and no FFmpeg, install the `.wpk` as a normal user, restart, open the pane | The camera picture shows. Nothing asks for FFmpeg | | |
+| 18 | In Settings → Stream, set the FFmpeg path to a file that doesn't exist, save, start a stream | It streams. Settings says it uses the FFmpeg that comes with ICU | | |
 
 Write down: WinTAK version, plugin version, server and media server versions, FFmpeg version, and the delay from camera to phone in step 5.
 

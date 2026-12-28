@@ -24,7 +24,7 @@
       msbuild ICUVideoStreamer.sln -p:Configuration=Release -p:Platform=x64 -p:WinTakSdkVersion=5.7.0.<build> -p:WinTakDir="<that WinTAK>"
   -->
   <PropertyGroup>
-    <WpkVersion Condition="'$(WpkVersion)' == ''">1.0.2</WpkVersion>
+    <WpkVersion Condition="'$(WpkVersion)' == ''">1.0.5</WpkVersion>
     <WinTakSdkVersion Condition="'$(WinTakSdkVersion)' == ''">5.6.0.151</WinTakSdkVersion>
   </PropertyGroup>
 
@@ -156,6 +156,8 @@
     <Compile Include="Models\AppSettings.cs" />
     <Compile Include="Services\CameraPreviewService.cs" />
     <Compile Include="Services\CotService.cs" />
+    <Compile Include="Services\FfmpegArguments.cs" />
+    <Compile Include="Services\VideoSourceSelection.cs" />
     <Compile Include="Services\KlvService.cs" />
     <Compile Include="Services\TsWriter.cs" />
     <Compile Include="Services\StreamingService.cs" />
@@ -254,7 +256,9 @@
     <Exec Command="&quot;$(SignTool)&quot; verify /pa &quot;$(TargetPath)&quot;" />
   </Target>
 
-  <!-- Release only: build the .wpk that WinTAK's Plugin Manager imports. Needs Python 3 on PATH. -->
+  <!-- Release only: build the .wpk that WinTAK's Plugin Manager imports. Needs Python 3 on PATH, and
+       FFmpeg in ffmpeg\ (python get-ffmpeg.py): the build fails without it, because a .wpk with no
+       FFmpeg gives the user no video. -->
   <Target Name="PackageWpk" AfterTargets="Build" Condition="'$(Configuration)' == 'Release'">
     <Exec Command="python &quot;$(MSBuildProjectDirectory)\build-wpk.py&quot; $(WpkVersion) $(WinTakSdkVersion) &quot;$(TargetPath)&quot; &quot;$(TargetDir)WinTAK-ICU-$(WpkVersion)-$(WinTakSdkVersion).wpk&quot;" />
   </Target>

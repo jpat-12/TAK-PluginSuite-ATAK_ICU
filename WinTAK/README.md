@@ -22,13 +22,13 @@ Part of the TAK-PluginSuite-ICU suite. A WinTAK plugin for live video streaming 
 ## Requirements
 
 - WinTAK, in the exact version the plugin was built for
-- [FFmpeg](https://ffmpeg.org/download.html) — set path in Settings → Stream
+- Nothing else. The `.wpk` includes [FFmpeg](https://ffmpeg.org), so it also works on a PC without internet. To use your own `ffmpeg.exe`, set its path in Settings → Stream
 
 ## Installation
 
 ### Release (.wpk)
 
-From release 3.3.10 on, [Releases](https://github.com/jpat-12/TAK-PluginSuite-ATAK_ICU/releases) has a `.wpk` for WinTAK 5.6, 5.7, 5.8 and 5.9. A `.wpk` only loads in the WinTAK version named in its file name. For WinTAK 5.9, that is `WinTAK-Plugin-ICU-1.0.4-5.9-civ-release.wpk`. None of them has been run inside WinTAK yet.
+From release 3.3.10 on, [Releases](https://github.com/jpat-12/TAK-PluginSuite-ATAK_ICU/releases) has a `.wpk` for WinTAK 5.6, 5.7, 5.8 and 5.9. A `.wpk` only loads in the WinTAK version named in its file name. For WinTAK 5.9, that is `WinTAK-Plugin-ICU-1.0.5-5.9-civ-release.wpk`. None of them has been run inside WinTAK yet.
 
 Import it in WinTAK's Plugin Manager and restart WinTAK. **WinTAK-ICU** appears in Home → ICU.
 
@@ -47,7 +47,7 @@ msbuild ICUVideoStreamer.sln -p:Configuration=Release -p:Platform=x64
 | `SignThumbprint` | none | sign the DLL with a code-signing certificate from the Windows certificate store |
 | `DeployPlugin` | `true` | `false` stops Debug builds from copying the plugin into `<WinTakDir>\Plugins\` |
 
-For the default version, the WinTAK DLLs can also sit in `libs\` (git-ignored; list in `ICUVideoStreamer.csproj`). Put `ffmpeg.exe` in `ffmpeg\` to include it in the build and the `.wpk`.
+For the default version, the WinTAK DLLs can also sit in `libs\` (git-ignored; list in `ICUVideoStreamer.csproj`). A Release build also needs FFmpeg for the `.wpk`: run `python get-ffmpeg.py` once. It downloads a fixed version (109 MB), checks its SHA-256 and puts it in `ffmpeg\` (git-ignored).
 
 ### Tests
 
@@ -57,7 +57,7 @@ For the default version, the WinTAK DLLs can also sit in `libs\` (git-ignored; l
 
 | Tab | What to configure |
 |-----|------------------|
-| **Stream** | Protocol, URL, stream key, credentials, FFmpeg path |
+| **Stream** | Protocol, URL, stream key, credentials, your own FFmpeg (optional) |
 | **Video** | Codec, resolution, frame rate, bitrate, recording |
 | **Audio** | Device, codec, bitrate |
 
@@ -67,7 +67,7 @@ Callsign, team, role, and TAK server connection are read directly from WinTAK �
 
 ```
 VideoStreamModule.cs       MEF entry point — also creates the floating status widget at load
-VideoStreamButton.cs       Home ribbon button (VISTA Tools group)
+VideoStreamButton.cs       Home ribbon button (ICU group)
 VideoStreamDockPane.cs     ViewModel — imports ILocationService + ICotMessageSender
 VideoStreamView.xaml       Dock pane UI
 StreamStatusWidget.xaml    Floating plugin-icon HUD (owned overlay window); click=open, drag=move
@@ -75,6 +75,8 @@ StreamStatusHub.cs         One shared streaming flag the pane writes and the wid
 SettingsWindow.xaml        settings dialog
 Services/
   StreamingService.cs      FFmpeg subprocess management
+  FfmpegArguments.cs       Builds the FFmpeg command line
+  VideoSourceSelection.cs  The one place that says what is streamed: a camera or the screen
   KlvService.cs            Camera data (KLV) for SRT and UDP streams
   UrlRedactor.cs           Keeps passwords out of links and logs
 Cot/

@@ -1,5 +1,37 @@
 # Changelog
 
+## WinTAK-ICU 1.0.5 — 2026-12-28
+
+- **Nothing to install besides the plugin.** The `.wpk` now includes FFmpeg 8.1.1, so ICU has
+  video right after you restart WinTAK, also without internet. The file is about 40 MB.
+- **An old FFmpeg path can't break it.** If the path in Settings is empty or wrong, ICU uses
+  its own FFmpeg. A path to a working `ffmpeg.exe` still wins.
+- A Release build now fails when FFmpeg is missing, instead of making a `.wpk` without video.
+- FFmpeg is a separate program under the GPL, version 3. Its licence and source links are in
+  the plugin's `ffmpeg` folder and in `WinTAK/THIRD-PARTY.md`.
+
+## WinTAK-ICU 1.0.4 — 2026-12-28
+
+- **The button is now in a group called "ICU"** on WinTAK's Home tab. The group was called
+  "VISTA Tools". Your settings and the panel stay as they were.
+
+## WinTAK-ICU 1.0.3 — 2026-12-28
+
+- **The panel always shows what is streamed.** With Screen Share saved in Settings, the panel
+  showed a camera while **Start Stream** sent the whole desktop. The box could also be changed
+  during a stream. The panel and the stream now use the same source, it is locked while
+  streaming, and the panel and status bar say when it is your whole screen.
+- **Recording no longer stops the stream.** With cameras that send raw video, turning on
+  recording ended the stream at once. The recording is now encoded. If its folder is missing,
+  ICU says so before it starts.
+- **Your camera is remembered.** The panel used to turn on the first camera it found. It now
+  opens with the camera you chose last, and turns on no other.
+- **It says when FFmpeg is missing**, and where to get it, in the middle of the panel.
+- Video goes out in a colour format phones can play (4:2:0). Some cameras and all screen
+  shares went out in one that many can't.
+- **Stop always stops.** FFmpeg is ended if it ignores the request, and when WinTAK closes.
+- Not yet run inside WinTAK.
+
 ## 3.3.10 — 2026-12-27
 
 ### ATAK-ICU, all trees

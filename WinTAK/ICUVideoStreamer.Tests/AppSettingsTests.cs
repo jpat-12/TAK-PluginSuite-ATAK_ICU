@@ -63,5 +63,34 @@ namespace ICUVideoStreamer.Tests
             }
             finally { File.Delete(pem); }
         }
+
+        // 1.0.2 to 1.0.4 came without FFmpeg, so users have empty or wrong paths saved.
+        [Theory]
+        [InlineData(null)]
+        [InlineData("")]
+        [InlineData("   ")]
+        [InlineData("C:\\gone\\ffmpeg.exe")]
+        [InlineData("not a path <>|")]
+        public void EmptyOrMissingFfmpegPath_UsesTheBundledOne(string saved) =>
+            Assert.Equal(AppSettings.BundledFfmpegPath, new AppSettings { FfmpegPath = saved }.ResolvedFfmpegPath);
+
+        [Theory]
+        [InlineData("ffmpeg.exe", true)]
+        [InlineData("FFMPEG-8.exe", true)]
+        [InlineData("ffmpeg.zip", false)]
+        [InlineData("ffplay.exe", false)]
+        public void ChosenFfmpeg_WinsOnlyWhenItIsAnFfmpegExe(string file, bool wins)
+        {
+            var dir = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Path.GetRandomFileName())).FullName;
+            try
+            {
+                var path = Path.Combine(dir, file);
+                File.WriteAllText(path, "");
+                Assert.Equal(wins ? path : AppSettings.BundledFfmpegPath,
+                             new AppSettings { FfmpegPath = " \"" + path + "\" " }.ResolvedFfmpegPath);
+                Assert.Equal(AppSettings.BundledFfmpegPath, new AppSettings { FfmpegPath = dir }.ResolvedFfmpegPath);
+            }
+            finally { Directory.Delete(dir, true); }
+        }
     }
 }

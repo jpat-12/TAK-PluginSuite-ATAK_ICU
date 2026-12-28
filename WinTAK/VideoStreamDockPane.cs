@@ -29,6 +29,7 @@ namespace ICUVideoStreamer
 
         // Plugin-owned services
         private AppSettings          _settings;
+        private VideoSourceSelection _source;   // what the panel shows and Start streams
         private StreamingService     _streamingService;
         private CameraPreviewService _previewService;
         private KlvService           _klvService;
@@ -65,14 +66,11 @@ namespace ICUVideoStreamer
         public bool IsStreaming
         {
             get => _isStreaming;
-            private set
-            {
-                if (SetProperty(ref _isStreaming, value))
-                    OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(nameof(CanChangeSource)));
-            }
+            private set => SetProperty(ref _isStreaming, value);
         }
 
-        public bool CanChangeSource => !IsStreaming;
+        // False from the moment Start is pressed: FFmpeg only starts 600 ms later.
+        public bool CanChangeSource => !_source.IsLocked;
 
         private System.Windows.Media.ImageSource _frozenPreviewBitmap;
         public System.Windows.Media.ImageSource PreviewBitmap => _previewService?.Bitmap ?? _frozenPreviewBitmap;
@@ -120,33 +118,46 @@ namespace ICUVideoStreamer
         private string _altText = "0.0";
         public string AltText { get => _altText; private set => SetProperty(ref _altText, value); }
 
-        private string _selectedCamera = "";
         public string SelectedCamera
         {
-            get => _selectedCamera;
-            set
-            {
-                if (SetProperty(ref _selectedCamera, value))
-                {
-                    _settings.VideoDevice = value ?? "";
-                    UpdatePreview();
-                }
-            }
+            get => _source.SelectedCamera;
+            set { if (_source.SelectCamera(value)) OnSourceChosen(); }
         }
 
-        private bool _isScreenShare;
         public bool IsScreenShare
         {
-            get => _isScreenShare;
-            set
-            {
-                if (SetProperty(ref _isScreenShare, value))
-                {
-                    _settings.EnableScreenShare = value;
-                    UpdatePreview();
-                }
-            }
+            get => _source.IsScreenShare;
+            set { if (_source.SetScreenShare(value)) OnSourceChosen(); }
         }
+
+        private void OnSourceChosen()
+        {
+            _settings.SaveSource();
+            NotifySource();
+            UpdatePreview();
+        }
+
+        // The panel has no copy of the source to keep in step; it only has to look again.
+        private void NotifySource()
+        {
+            Notify(nameof(SelectedCamera));
+            Notify(nameof(IsScreenShare));
+            Notify(nameof(CanChangeSource));
+        }
+
+        private void Notify(string property) =>
+            OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(property));
+
+        private void LockSource(bool locked)
+        {
+            _source.IsLocked = locked;
+            NotifySource();
+            StartStreamCommand.RaiseCanExecuteChanged();
+            RefreshDevicesCommand.RaiseCanExecuteChanged();
+        }
+
+        public bool   IsFfmpegMissing   => _settings.FfmpegMissing;
+        public string FfmpegMissingText => AppSettings.FfmpegMissingText;
 
         private string _manualLat = "";
         public string ManualLat { get => _manualLat; set => SetProperty(ref _manualLat, value); }
@@ -213,17 +224,18 @@ namespace ICUVideoStreamer
         {
             _locationService = locationService;
             _cotSender       = cotSender;
+            _settings        = AppSettings.Load();
+            _source          = new VideoSourceSelection(_settings);
 
-            StartStreamCommand          = new DelegateCommand(OnStartStream, () => !IsStreaming);
+            StartStreamCommand          = new DelegateCommand(OnStartStream, () => CanChangeSource);
             StopStreamCommand           = new DelegateCommand(OnStopStream,  () => IsStreaming);
             OpenSettingsCommand         = new DelegateCommand(OnOpenSettings);
-            RefreshDevicesCommand       = new DelegateCommand(OnRefreshDevices);
+            RefreshDevicesCommand       = new DelegateCommand(OnRefreshDevices, () => CanChangeSource);
             ApplyLocationCommand        = new DelegateCommand(OnApplyLocation);
             ToggleManualLocationCommand = new DelegateCommand(() =>
                 IsManualLocationExpanded = !IsManualLocationExpanded);
             CopyStreamUrlCommand        = new DelegateCommand(OnCopyStreamUrl);
 
-            _settings = AppSettings.Load();
             InitializeServices();
             StartClockTimer();
             OnRefreshDevices();
@@ -241,6 +253,14 @@ namespace ICUVideoStreamer
             // streaming state so other ATAK devices always see the sensor marker.
             SendSensorCot();
             StartSensorCotTimer();
+
+            // FFmpeg is a separate program: without this it would keep streaming after WinTAK closes.
+            if (Application.Current != null)
+                Application.Current.Exit += (s, e) =>
+                {
+                    _previewService?.Stop();
+                    _streamingService?.Dispose();
+                };
         }
 
         // ── WinTAK GPS integration ────────────────────────────────────────────────
@@ -319,6 +339,7 @@ namespace ICUVideoStreamer
             _klvService.UpdateLocation(_lat, _lon, _alt);
 
             RefreshStreamUrlDisplay();
+            Notify(nameof(IsFfmpegMissing));
         }
 
         private void StartClockTimer()
@@ -334,7 +355,8 @@ namespace ICUVideoStreamer
         {
             bool shouldPreview = !string.IsNullOrEmpty(SelectedCamera)
                                  && !IsScreenShare
-                                 && !IsStreaming;
+                                 && !_source.IsLocked
+                                 && !IsFfmpegMissing;
 
             if (shouldPreview)
             {
@@ -356,6 +378,16 @@ namespace ICUVideoStreamer
 
         private void OnStartStream()
         {
+            if (_source.IsLocked) return;
+            // Taken once, here: this is the source on screen when the user pressed Start.
+            VideoSource source = _source.Current;
+            if (source == null)
+            {
+                StatusText = _source.Problem(CameraDevices.Count);
+                return;
+            }
+            LockSource(true);
+
             _frozenPreviewBitmap = _previewService?.Bitmap; // keep last frame visible while streaming
             _previewService?.Stop();
             _previewService = null;
@@ -369,18 +401,26 @@ namespace ICUVideoStreamer
 
             // Give DirectShow time to fully release the camera before FFmpeg opens it
             System.Threading.Tasks.Task.Delay(600).ContinueWith(_ =>
-                Application.Current?.Dispatcher.InvokeAsync(StartStreamCore));
+                Application.Current?.Dispatcher.InvokeAsync(() => StartStreamCore(source)));
         }
 
-        private void StartStreamCore()
+        private void StartStreamCore(VideoSource source)
         {
-            _streamingService.Start(_klvService?.PipeName);
-            if (!_streamingService.IsStreaming) return;
+            _streamingService.Start(source, _klvService?.PipeName);
+            if (!_streamingService.IsStreaming)
+            {
+                // Refused, with the reason in the status bar. Give the source and preview back.
+                _klvService?.Stop();
+                _frozenPreviewBitmap = null;
+                LockSource(false);
+                UpdatePreview();
+                return;
+            }
 
             IsStreaming         = true;
             StreamStatusHub.IsStreaming = true; // drive the floating status widget
             StreamDotColor      = Brushes.LimeGreen;
-            StatusText          = "Streaming";
+            StatusText          = "Streaming " + source;
             RecBadgeVisibility  = _settings.EnableRecording ? Visibility.Visible : Visibility.Collapsed;
             RefreshStreamUrlDisplay();
             StartStreamTimer();
@@ -389,7 +429,6 @@ namespace ICUVideoStreamer
             // as soon as the stream starts (timer is already running from constructor).
             SendSensorCot();
 
-            StartStreamCommand.RaiseCanExecuteChanged();
             StopStreamCommand.RaiseCanExecuteChanged();
         }
 
@@ -449,7 +488,7 @@ namespace ICUVideoStreamer
             BitrateText        = "";
             RecBadgeVisibility = Visibility.Collapsed;
             StopStreamTimer();
-            StartStreamCommand.RaiseCanExecuteChanged();
+            LockSource(false);
             StopStreamCommand.RaiseCanExecuteChanged();
 
             RefreshStreamUrlDisplay();
@@ -523,8 +562,10 @@ namespace ICUVideoStreamer
             if (win.ShowDialog() == true)
             {
                 _settings.Save();
-                InitializeServices();
+                InitializeServices(); // ends a running stream, so it can't outlive a changed source
                 RefreshStreamUrlDisplay();
+                NotifySource();
+                UpdatePreview();
             }
         }
 
@@ -533,13 +574,13 @@ namespace ICUVideoStreamer
             var devices = StreamingService.EnumerateVideoDevices(_settings.FfmpegPath);
             Application.Current?.Dispatcher.InvokeAsync(() =>
             {
-                CameraDevices.Clear();
-                foreach (string d in devices)
-                    CameraDevices.Add(d);
-                if (CameraDevices.Count > 0 && string.IsNullOrEmpty(SelectedCamera))
-                    SelectedCamera = CameraDevices[0]; // setter calls UpdatePreview
-                else
-                    UpdatePreview();
+                if (_source.IsLocked) return; // a stream started meanwhile
+                _source.Refresh(CameraDevices, devices);
+                NotifySource();
+                UpdatePreview();
+                StatusText = IsFfmpegMissing
+                    ? AppSettings.FfmpegMissingText
+                    : _source.Problem(CameraDevices.Count) ?? "Ready";
             });
         }
 
