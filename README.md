@@ -12,6 +12,16 @@ There are two separate plugins here:
 
 ![How video gets from the camera to other people's maps](docs/flow-tak-pluginsuite-icu.png)
 
+## What it looks like
+
+![A map with ALPHA 1's marker and a blue wedge showing where the camera points, next to the ATAK-ICU panel, which says LIVE, 720p, 2 viewers, and shows the camera picture and the Stop, Record, LAN and Blackout buttons](docs/images/live-broadcast.png)
+
+*Simulated: ATAK-ICU while it is live, with a made-up map and camera picture. The blue wedge shows which way the phone's camera points.*
+
+<img src="docs/images/broadcast-settings.png" width="420" alt="The Settings page with Scan QR to Fill In Stream URL, Broadcast Alias, Destination Type, Push Protocol, Server Address, Port and Stream Path">
+
+*Simulated: the settings for sending to a media server. The server and names are made up.*
+
 **New to TAK?** TAK (Team Awareness Kit) is a family of map apps that show a team where everyone is. **ATAK** is
 the Android app and **WinTAK** the Windows one. A **plugin** is an add-on you install next to the app.
 
