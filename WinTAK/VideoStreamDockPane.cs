@@ -1,6 +1,7 @@
 using System;
 using System.Collections.ObjectModel;
 using System.ComponentModel.Composition;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -44,6 +45,9 @@ namespace ICUVideoStreamer
         private double _lat;
         private double _lon;
         private double _alt;
+        private bool   _manualPosition; // the user typed it, so GPS must not replace it
+
+        private readonly HostExit _hostExit;
 
         // ── Observable properties ────────────────────────────────────────────────
 
@@ -134,8 +138,15 @@ namespace ICUVideoStreamer
         {
             _settings.SaveSource();
             NotifySource();
+            ShowSourceStatus();
             UpdatePreview();
         }
+
+        // What is still missing before Start, or "Ready". Also clears an old "choose a camera".
+        private void ShowSourceStatus() =>
+            StatusText = IsFfmpegMissing
+                ? AppSettings.FfmpegMissingText
+                : _source.Problem(CameraDevices.Count) ?? "Ready";
 
         // The panel has no copy of the source to keep in step; it only has to look again.
         private void NotifySource()
@@ -214,6 +225,7 @@ namespace ICUVideoStreamer
         public DelegateCommand OpenSettingsCommand         { get; }
         public DelegateCommand RefreshDevicesCommand       { get; }
         public DelegateCommand ApplyLocationCommand        { get; }
+        public DelegateCommand UseGpsCommand               { get; }
         public DelegateCommand ToggleManualLocationCommand { get; }
         public DelegateCommand CopyStreamUrlCommand        { get; }
 
@@ -232,6 +244,7 @@ namespace ICUVideoStreamer
             OpenSettingsCommand         = new DelegateCommand(OnOpenSettings);
             RefreshDevicesCommand       = new DelegateCommand(OnRefreshDevices, () => CanChangeSource);
             ApplyLocationCommand        = new DelegateCommand(OnApplyLocation);
+            UseGpsCommand               = new DelegateCommand(OnUseGps, () => _manualPosition);
             ToggleManualLocationCommand = new DelegateCommand(() =>
                 IsManualLocationExpanded = !IsManualLocationExpanded);
             CopyStreamUrlCommand        = new DelegateCommand(OnCopyStreamUrl);
@@ -254,32 +267,38 @@ namespace ICUVideoStreamer
             SendSensorCot();
             StartSensorCotTimer();
 
-            // FFmpeg is a separate program: without this it would keep streaming after WinTAK closes.
-            if (Application.Current != null)
-                Application.Current.Exit += (s, e) =>
-                {
-                    _previewService?.Stop();
-                    _streamingService?.Dispose();
-                };
+            _hostExit = new HostExit(graceMs =>
+            {
+                _previewService?.Stop();
+                _streamingService?.Stop(graceMs);
+            });
         }
 
         // ── WinTAK GPS integration ────────────────────────────────────────────────
 
         private void OnPositionChanged(object sender, PositionChangedEventArgs e)
         {
-            _lat = e.Position.Latitude;
-            _lon = e.Position.Longitude;
-            _alt = e.Position.Altitude;
-            _klvService?.UpdateLocation(_lat, _lon, _alt);
+            double lat = e.Position.Latitude, lon = e.Position.Longitude, alt = e.Position.Altitude;
 
+            // All on the UI thread, so an update already under way can't undo a typed position.
             Application.Current?.Dispatcher.InvokeAsync(() =>
             {
-                LatText = _lat.ToString("F7");
-                LonText = _lon.ToString("F7");
-                AltText = _alt.ToString("F1");
+                if (_manualPosition) return;
+                SetPosition(lat, lon, alt);
                 GpsDotColor  = Brushes.LimeGreen;
                 GpsStatusText = "GPS Active";
             });
+        }
+
+        private void SetPosition(double lat, double lon, double alt)
+        {
+            _lat = lat;
+            _lon = lon;
+            _alt = alt;
+            LatText = lat.ToString("F7");
+            LonText = lon.ToString("F7");
+            AltText = alt.ToString("F1");
+            _klvService?.UpdateLocation(lat, lon, alt);
         }
 
         private void OnGpsConnectionChanged(object sender, EventArgs e)
@@ -292,21 +311,19 @@ namespace ICUVideoStreamer
             try
             {
                 var pos = _locationService.GetGpsPosition();
-                if (pos != null)
-                {
-                    _lat = pos.Latitude;
-                    _lon = pos.Longitude;
-                    _alt = pos.Altitude;
-                    LatText = _lat.ToString("F7");
-                    LonText = _lon.ToString("F7");
-                    AltText = _alt.ToString("F1");
-                }
+                if (pos != null) SetPosition(pos.Latitude, pos.Longitude, pos.Altitude);
             }
             catch { }
         }
 
         private void UpdateGpsStatus()
         {
+            if (_manualPosition)
+            {
+                GpsDotColor   = Brushes.Orange;
+                GpsStatusText = "Typed position, GPS not used";
+                return;
+            }
             bool hasGps = _locationService.HasConnections;
             GpsDotColor   = hasGps ? Brushes.LimeGreen : Brushes.Red;
             GpsStatusText = hasGps ? "GPS Active" : "No GPS";
@@ -356,7 +373,8 @@ namespace ICUVideoStreamer
             bool shouldPreview = !string.IsNullOrEmpty(SelectedCamera)
                                  && !IsScreenShare
                                  && !_source.IsLocked
-                                 && !IsFfmpegMissing;
+                                 && !IsFfmpegMissing
+                                 && !(_hostExit?.IsClosing ?? false);
 
             if (shouldPreview)
             {
@@ -406,6 +424,8 @@ namespace ICUVideoStreamer
 
         private void StartStreamCore(VideoSource source)
         {
+            if (_hostExit.IsClosing) return;
+            _hostExit.WatchMainWindow();
             _streamingService.Start(source, _klvService?.PipeName);
             if (!_streamingService.IsStreaming)
             {
@@ -443,7 +463,7 @@ namespace ICUVideoStreamer
         {
             // No position yet: a marker at 0,0 would put this camera in the Gulf of Guinea on
             // every map. While streaming it is still sent, because it carries the video link.
-            if (_lat == 0 && _lon == 0 && !IsStreaming) return;
+            if (_lat == 0 && _lon == 0 && !_manualPosition && !IsStreaming) return;
 
             var (uid, callsign) = GetSelfIdentity();
             // Append "-SENSOR" so this is a distinct map entity from the WinTAK
@@ -565,6 +585,7 @@ namespace ICUVideoStreamer
                 InitializeServices(); // ends a running stream, so it can't outlive a changed source
                 RefreshStreamUrlDisplay();
                 NotifySource();
+                ShowSourceStatus();
                 UpdatePreview();
             }
         }
@@ -578,22 +599,35 @@ namespace ICUVideoStreamer
                 _source.Refresh(CameraDevices, devices);
                 NotifySource();
                 UpdatePreview();
-                StatusText = IsFfmpegMissing
-                    ? AppSettings.FfmpegMissingText
-                    : _source.Problem(CameraDevices.Count) ?? "Ready";
+                ShowSourceStatus();
             });
         }
 
         private void OnApplyLocation()
         {
-            if (double.TryParse(ManualLat, out double lat)) _lat = lat;
-            if (double.TryParse(ManualLon, out double lon)) _lon = lon;
-            if (double.TryParse(ManualAlt, out double alt)) _alt = alt;
-            LatText    = _lat.ToString("F7");
-            LonText    = _lon.ToString("F7");
-            AltText    = _alt.ToString("F1");
-            _klvService?.UpdateLocation(_lat, _lon, _alt);
-            StatusText = "Location overridden manually";
+            string problem = ManualPosition.Parse(ManualLat, ManualLon, ManualAlt, _alt,
+                CultureInfo.CurrentCulture, out ManualPosition typed);
+            if (problem != null)
+            {
+                StatusText = problem;
+                return;
+            }
+            _manualPosition = true;
+            SetPosition(typed.Latitude, typed.Longitude, typed.Altitude);
+            UseGpsCommand.RaiseCanExecuteChanged();
+            UpdateGpsStatus();
+            SendSensorCot(); // move the marker now, not at the next 10 s tick
+            StatusText = "Using the typed position until you press Use GPS";
+        }
+
+        private void OnUseGps()
+        {
+            _manualPosition = false;
+            UseGpsCommand.RaiseCanExecuteChanged();
+            SyncPositionFromService();
+            UpdateGpsStatus();
+            SendSensorCot();
+            StatusText = "Using the position from WinTAK";
         }
 
         private void RefreshStreamUrlDisplay()

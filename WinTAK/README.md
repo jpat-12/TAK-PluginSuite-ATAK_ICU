@@ -13,7 +13,7 @@ Part of the TAK-PluginSuite-ICU suite. A WinTAK plugin for live video streaming 
 - **FFmpeg-based streaming** — RTMP, RTMPS, RTSP, RTSPS, SRT, UDP
 - **Floating status widget** — a persistent plugin-icon HUD (mirrors the ATAK build) that shows a red/green dot and a pulsing **LIVE** label while streaming. Click it to open the pane; drag to relocate (position is remembered). Created at plugin load, so it's visible whether or not the pane is open.
 - **Clickable stream URL** — the credential-free stream URL is overlaid on the bottom-left of the preview; click it to copy to the clipboard
-- **WinTAK GPS integration** — position updates automatically from WinTAK's location service; no separate GPS setup
+- **WinTAK GPS integration** — position updates automatically from WinTAK's location service; no separate GPS setup. A position you type under Manual Location is used instead until you press **Use GPS**
 - **Camera marker** — sends one marker with the video link and view cone every 10 s while the pane is loaded, streaming or not, through WinTAK's existing TAK server connection, using your WinTAK callsign and UID
 - **Screen share mode** — capture your desktop instead of a camera
 - **Optional recording** — save a local copy while streaming
@@ -28,7 +28,7 @@ Part of the TAK-PluginSuite-ICU suite. A WinTAK plugin for live video streaming 
 
 ### Release (.wpk)
 
-From release 3.3.10 on, [Releases](https://github.com/jpat-12/TAK-PluginSuite-ATAK_ICU/releases) has a `.wpk` for WinTAK 5.6, 5.7, 5.8 and 5.9. A `.wpk` only loads in the WinTAK version named in its file name. For WinTAK 5.9, that is `WinTAK-Plugin-ICU-1.0.5-5.9-civ-release.wpk`. None of them has been run inside WinTAK yet.
+From release 3.3.10 on, [Releases](https://github.com/jpat-12/TAK-PluginSuite-ATAK_ICU/releases) has a `.wpk` for WinTAK 5.6, 5.7, 5.8 and 5.9. A `.wpk` only loads in the WinTAK version named in its file name. For WinTAK 5.9, that is `WinTAK-Plugin-ICU-1.0.6-5.9-civ-release.wpk`. Version 1.0.6 was tested in WinTAK 5.6 with a test picture instead of a camera. The builds for 5.7, 5.8 and 5.9 have not been tested inside WinTAK.
 
 Import it in WinTAK's Plugin Manager and restart WinTAK. **WinTAK-ICU** appears in Home → ICU.
 
@@ -76,6 +76,7 @@ SettingsWindow.xaml        settings dialog
 Services/
   StreamingService.cs      FFmpeg subprocess management
   FfmpegArguments.cs       Builds the FFmpeg command line
+  HostExit.cs              Ends FFmpeg when WinTAK closes or crashes
   VideoSourceSelection.cs  The one place that says what is streamed: a camera or the screen
   KlvService.cs            Camera data (KLV) for SRT and UDP streams
   UrlRedactor.cs           Keeps passwords out of links and logs
