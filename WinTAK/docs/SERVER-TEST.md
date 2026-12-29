@@ -21,9 +21,12 @@ About an hour. Run it once per server type and fill in the result column. Use a 
 | 13 | While streaming, try to change the camera or Screen Share | Both are greyed out | | |
 | 14 | Turn on recording and stream a camera | The stream keeps running, and the MP4 plays after Stop | | |
 | 15 | Choose the second camera, restart WinTAK, open the pane | The second camera is selected. The first never turns on | | |
-| 16 | Close WinTAK while streaming | The stream ends. No `ffmpeg.exe` left in Task Manager | | |
+| 16 | Close WinTAK while streaming and recording. Repeat, but end WinTAK in Task Manager | Both times the stream ends and no `ffmpeg.exe` is left. After the normal close, the MP4 plays | | |
 | 17 | On a PC with no internet and no FFmpeg, install the `.wpk` as a normal user, restart, open the pane | The camera picture shows. Nothing asks for FFmpeg | | |
 | 18 | In Settings → Stream, set the FFmpeg path to a file that doesn't exist, save, start a stream | It streams. Settings says it uses the FFmpeg that comes with ICU | | |
+| 19 | Start a UDP and then an SRT stream | Picture within 5 s, not after half a minute | | |
+| 20 | With GPS on, type a position and press Apply Location. Wait a minute, then press Use GPS | The marker stays at the typed position, then goes back to the GPS one | | |
+| 21 | Type latitude 95, then `abc` | Refused with a reason. The marker doesn't move | | |
 
 Write down: WinTAK version, plugin version, server and media server versions, FFmpeg version, and the delay from camera to phone in step 5.
 

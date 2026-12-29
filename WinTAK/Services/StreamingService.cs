@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
@@ -106,6 +107,7 @@ namespace ICUVideoStreamer.Services
                 // Set first: FFmpeg can exit at once, and OnFfmpegExited must have the last word.
                 IsStreaming = true;
                 _ffmpeg.Start();
+                HostExit.Tie(_ffmpeg);
                 _ffmpeg.BeginErrorReadLine();
 
                 string p = _settings.EffectiveProtocol;
@@ -132,7 +134,8 @@ namespace ICUVideoStreamer.Services
             }
         }
 
-        public void Stop()
+        /// <summary>FFmpeg gets <paramref name="graceMs"/> to finish the recording, then it is ended.</summary>
+        public void Stop(int graceMs = 3000)
         {
             var ffmpeg = _ffmpeg;
             if (ffmpeg == null || !IsStreaming) return;
@@ -143,7 +146,7 @@ namespace ICUVideoStreamer.Services
             {
                 ffmpeg.StandardInput.Write("q");
                 ffmpeg.StandardInput.Flush();
-                ffmpeg.WaitForExit(3000);
+                ffmpeg.WaitForExit(graceMs);
             }
             catch { /* it may have exited already; the kill below covers the rest */ }
             // Separate, so a failed "q" can't leave FFmpeg streaming after the panel says Stopped.
@@ -168,7 +171,8 @@ namespace ICUVideoStreamer.Services
             }
 
             var match = BitrateRegex.Match(e.Data);
-            if (match.Success && double.TryParse(match.Groups[1].Value, out double kbps))
+            if (match.Success && double.TryParse(match.Groups[1].Value,
+                    NumberStyles.Float, CultureInfo.InvariantCulture, out double kbps))
                 BitrateUpdated?.Invoke((int)kbps);
         }
 

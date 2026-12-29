@@ -311,9 +311,10 @@ namespace ICUVideoStreamer.Models
             return null;
         }
 
-        /// <summary>True when a password is set but would travel without TLS.</summary>
+        /// <summary>True when a password is set but would travel without TLS. UDP has no login,
+        /// so nothing is sent there.</summary>
         public bool CredentialsWithoutTls =>
-            !string.IsNullOrEmpty(StreamUsername) && !string.IsNullOrEmpty(StreamPassword)
+            EffectiveProtocol != "UDP" && !string.IsNullOrEmpty(StreamUsername) && !string.IsNullOrEmpty(StreamPassword)
             && !IsEncryptedTransport;
 
         // ── Persistence ──────────────────────────────────────────────────────────

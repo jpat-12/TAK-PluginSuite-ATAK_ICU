@@ -85,6 +85,7 @@ namespace ICUVideoStreamer.Services
                     });
                 };
                 _process.Start();
+                HostExit.Tie(_process);
                 _process.BeginErrorReadLine();
                 _running = true;
                 _readThread = new Thread(ReadLoop) { IsBackground = true, Name = "CameraPreview" };

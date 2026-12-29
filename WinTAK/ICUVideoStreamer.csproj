@@ -24,7 +24,7 @@
       msbuild ICUVideoStreamer.sln -p:Configuration=Release -p:Platform=x64 -p:WinTakSdkVersion=5.7.0.<build> -p:WinTakDir="<that WinTAK>"
   -->
   <PropertyGroup>
-    <WpkVersion Condition="'$(WpkVersion)' == ''">1.0.5</WpkVersion>
+    <WpkVersion Condition="'$(WpkVersion)' == ''">1.0.6</WpkVersion>
     <WinTakSdkVersion Condition="'$(WinTakSdkVersion)' == ''">5.6.0.151</WinTakSdkVersion>
   </PropertyGroup>
 
@@ -154,9 +154,11 @@
   <ItemGroup>
     <Compile Include="Cot\CotBuilder.cs" />
     <Compile Include="Models\AppSettings.cs" />
+    <Compile Include="Models\ManualPosition.cs" />
     <Compile Include="Services\CameraPreviewService.cs" />
     <Compile Include="Services\CotService.cs" />
     <Compile Include="Services\FfmpegArguments.cs" />
+    <Compile Include="Services\HostExit.cs" />
     <Compile Include="Services\VideoSourceSelection.cs" />
     <Compile Include="Services\KlvService.cs" />
     <Compile Include="Services\TsWriter.cs" />

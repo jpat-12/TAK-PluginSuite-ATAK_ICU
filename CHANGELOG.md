@@ -1,5 +1,23 @@
 # Changelog
 
+## WinTAK-ICU 1.0.6 — 2026-12-29
+
+Found by running 1.0.5 in WinTAK 5.6.
+
+- **The stream ends when WinTAK closes.** It used to go on, with your camera or screen, after
+  WinTAK was gone. The recording is now finished properly too. If WinTAK crashes, Windows ends
+  the stream, but that recording can't be played.
+- **UDP and SRT send video right after Start.** The first 31 seconds were missing, also from the
+  recording, while the panel said "Streaming".
+- **A typed position stays until you press the new Use GPS button.** The next GPS update used to
+  replace it. The panel shows an orange dot while GPS isn't used.
+- **A wrong typed position is refused**, and point and comma both work. On a German Windows,
+  41.25 was read as 4125 and sent to everyone's map.
+- Viewers who join late see the picture within about 2 seconds, not up to 17.
+- "Choose a camera" goes away once you have chosen one.
+- No password warning on UDP, which sends no password. The bitrate is right on Windows languages
+  that write decimals with a comma.
+
 ## WinTAK-ICU 1.0.5 — 2026-12-28
 
 - **Nothing to install besides the plugin.** The `.wpk` now includes FFmpeg 8.1.1, so ICU has

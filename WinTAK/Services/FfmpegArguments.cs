@@ -61,10 +61,11 @@ namespace ICUVideoStreamer.Services
             if (klvEnabled)
             {
                 string pipePath = @"\\.\pipe\" + klvPipeName;
-                // -analyzeduration 500000 = 0.5 s probe; keeps stream startup fast.
-                // Default is 5 s which would stall the camera input as well.
+                // Don't probe: FFmpeg opens no output until it has read probesize bytes, and this
+                // pipe carries about 300 bytes a second. 8192 held back the video for 31 s.
+                // The PAT and PMT in every packet already say what the data is.
                 parts.Add(string.Format(
-                    "-use_wallclock_as_timestamps 1 -analyzeduration 500000 -probesize 8192 -f mpegts -i \"{0}\"",
+                    "-use_wallclock_as_timestamps 1 -analyzeduration 0 -probesize 32 -f mpegts -i \"{0}\"",
                     pipePath));
             }
 
@@ -91,9 +92,11 @@ namespace ICUVideoStreamer.Services
 
             // yuv420p: otherwise x264 keeps the camera's or screen's own colour format (4:2:2 or
             // 4:4:4), which phones and TAK clients mostly can't decode.
+            // -g: a full picture every 2 s. Viewers who join late see nothing until the next one, and
+            // the encoder's own choice is 250 frames.
             string sizeRate = string.Format(
-                "-vf scale={0} -pix_fmt yuv420p -r {1} -b:v {2}k -maxrate {3}k -bufsize {4}k",
-                res.Replace("x", ":"), fps, bv, maxrate, bufsize);
+                "-vf scale={0} -pix_fmt yuv420p -r {1} -g {5} -b:v {2}k -maxrate {3}k -bufsize {4}k",
+                res.Replace("x", ":"), fps, bv, maxrate, bufsize, fps * 2);
             parts.Add(sizeRate);
 
             // Audio — suppress if muted or no audio device is configured
