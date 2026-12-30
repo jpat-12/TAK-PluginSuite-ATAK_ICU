@@ -26,7 +26,7 @@ public final class ArmedLink {
 
     /** What the armed service last reported. */
     public static final class Status {
-        public final boolean armed, approved, needsArm, live, busy;
+        public final boolean armed, approved, needsArm, live, busy, reconnecting;
         public final String note;
         Status(Bundle b) {
             armed = b.getBoolean(ArmedLinkService.ARMED);
@@ -34,11 +34,12 @@ public final class ArmedLink {
             needsArm = b.getBoolean(ArmedLinkService.NEEDS_ARM);
             live = b.getBoolean(ArmedLinkService.LIVE);
             busy = b.getBoolean(ArmedLinkService.BUSY);
+            reconnecting = b.getBoolean(ArmedLinkService.RECONNECTING);
             String n = b.getString(ArmedLinkService.NOTE);
             note = n == null ? "" : n;
         }
         private Status() {
-            armed = approved = needsArm = live = busy = false;
+            armed = approved = needsArm = live = busy = reconnecting = false;
             note = "";
         }
         /** Nothing is running, or the connection is gone. */
@@ -99,6 +100,9 @@ public final class ArmedLink {
         panelLive = live;
         if (service != null) sendPanelLive();
     }
+
+    /** Take over the stream the panel just stopped. Works only while armed. */
+    public void startStream() { if (service != null) send(ArmedLinkService.MSG_START, null); }
 
     public void stopStream() { if (service != null) send(ArmedLinkService.MSG_STOP, null); }
 

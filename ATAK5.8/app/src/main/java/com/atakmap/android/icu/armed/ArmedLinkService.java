@@ -35,6 +35,7 @@ public final class ArmedLinkService extends Service implements ArmedState.Listen
     static final int MSG_PANEL_LIVE = 2;   // LIVE
     static final int MSG_STOP = 3;
     static final int MSG_DISARM = 4;
+    static final int MSG_START = 5;        // the panel handed its stream over
     static final int EVT_STATUS = 10;
     static final int EVT_STOP_PANEL = 11;
 
@@ -44,6 +45,7 @@ public final class ArmedLinkService extends Service implements ArmedState.Listen
     static final String NEEDS_ARM = "needs_arm";
     static final String LIVE = "live";
     static final String BUSY = "busy";
+    static final String RECONNECTING = "reconnecting";
     static final String NOTE = "note";
 
     private ArmedStore store;
@@ -88,6 +90,7 @@ public final class ArmedLinkService extends Service implements ArmedState.Listen
             case MSG_HELLO: hello(m); break;
             case MSG_PANEL_LIVE: ArmedState.panelLive = m.getData().getBoolean(LIVE); break;
             case MSG_STOP: ArmedCaptureService.stopStream(""); break;
+            case MSG_START: ArmedCaptureService.startStream(); break;
             case MSG_DISARM:
                 store.setApproved(false);
                 ArmedCaptureService.disarm();
@@ -164,6 +167,7 @@ public final class ArmedLinkService extends Service implements ArmedState.Listen
                 ArmedState.micArmed, store.micDeclined()));
         b.putBoolean(LIVE, ArmedState.phase == ArmedState.Phase.LIVE);
         b.putBoolean(BUSY, ArmedState.phase != ArmedState.Phase.IDLE);
+        b.putBoolean(RECONNECTING, ArmedState.reconnecting);
         b.putString(NOTE, ArmedState.note);
         send(EVT_STATUS, b);
     }

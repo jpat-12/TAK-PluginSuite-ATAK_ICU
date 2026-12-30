@@ -13,13 +13,13 @@ namespace ICUVideoStreamer.Services
     // Output MPEG-TS carries it as stream type 0x06 (STANAG 4609 / SMPTE 336M).
     //
     // Tag reference (MISB ST 0601.17):
-    //   1  Checksum                   uint16   CRC-16/CCITT (auto)
+    //   1  Checksum                   uint16   running 16-bit sum (auto)
     //   2  Precision Timestamp        uint64   µs since Unix epoch
     //   5  Platform Heading Angle     uint16   0–360°  → 0–65535
     //   6  Platform Pitch Angle       int16    −20–+20° → −32768–32767
     //   7  Platform Roll Angle        int16    −50–+50° → −32768–32767
-    //   9  Image Source Sensor        UTF-8    e.g. "WinTAK-ICU"
-    //  10  Image Coordinate System    UTF-8    "Geodetic WGS84"
+    //  11  Image Source Sensor        UTF-8    e.g. "WinTAK-ICU"
+    //  12  Image Coordinate System    UTF-8    "Geodetic WGS84"
     //  13  Sensor Latitude            int32    ±90°   → ±2 147 483 647
     //  14  Sensor Longitude           int32    ±180°  → ±2 147 483 647
     //  15  Sensor True Altitude       uint16   −900–+19 000 m → 0–65535
@@ -28,7 +28,7 @@ namespace ICUVideoStreamer.Services
     //  18  Sensor Relative Azimuth    uint32   0–360° → 0–4 294 967 295
     //  19  Sensor Relative Elevation  int32    ±180°  → ±2 147 483 647
     //  20  Sensor Relative Roll       uint32   0–360° → 0–4 294 967 295
-    //  65  UAS LDS Version Number     uint16   17 (ST 0601 rev 17)
+    //  65  UAS LDS Version Number     uint8    17 (ST 0601 rev 17)
     public sealed class KlvService : IDisposable
     {
         // ── Public pipe name ──────────────────────────────────────────────────────
@@ -148,7 +148,7 @@ namespace ICUVideoStreamer.Services
 
         // ── MISB ST 0601 packet builder ───────────────────────────────────────────
 
-        private static byte[] BuildPacket(double lat, double lon, double alt,
+        internal static byte[] BuildPacket(double lat, double lon, double alt,
             double heading, double elevation,
             double hfov, double vfov, string sensorName)
         {
@@ -173,12 +173,12 @@ namespace ICUVideoStreamer.Services
                 short rollEnc = ClampS16(0.0 / 50.0 * 32767.0);  // PC has no roll sensor → 0
                 Item(ms, 7, BE2S(rollEnc));
 
-                // Tag 9: Image Source Sensor — UTF-8 string (e.g. "WinTAK-ICU")
+                // Tag 11: Image Source Sensor — UTF-8 string (e.g. "WinTAK-ICU")
                 byte[] nameBytes = Encoding.UTF8.GetBytes(sensorName ?? "WinTAK-ICU");
-                Item(ms, 9, nameBytes);
+                Item(ms, 11, nameBytes);
 
-                // Tag 10: Image Coordinate System — UTF-8 string
-                Item(ms, 10, Encoding.UTF8.GetBytes("Geodetic WGS84"));
+                // Tag 12: Image Coordinate System — UTF-8 string
+                Item(ms, 12, Encoding.UTF8.GetBytes("Geodetic WGS84"));
 
                 // Tag 13: Sensor Latitude — int32, ±90° → ±2 147 483 647
                 Item(ms, 13, BE4((int)Math.Round(
@@ -211,8 +211,8 @@ namespace ICUVideoStreamer.Services
                 // Tag 20: Sensor Relative Roll — uint32, 0–360° → 0–4 294 967 295
                 Item(ms, 20, BE4U(0u));
 
-                // Tag 65: UAS LDS Version Number — uint16, value = 17 (ST 0601 rev 17)
-                Item(ms, 65, BE2(17));
+                // Tag 65: UAS LDS Version Number — uint8, value = 17 (ST 0601 rev 17)
+                Item(ms, 65, new byte[] { 17 });
 
                 return WrapLds(ms.ToArray());
             }
@@ -229,12 +229,12 @@ namespace ICUVideoStreamer.Services
                 BerLen(ms, payloadLen);
                 ms.Write(items, 0, items.Length);
                 ms.WriteByte(0x01); ms.WriteByte(0x02); // tag 1, len 2
-                ms.WriteByte(0x00); ms.WriteByte(0x00); // CRC placeholder
+                ms.WriteByte(0x00); ms.WriteByte(0x00); // checksum placeholder
 
                 byte[] pkt = ms.ToArray();
-                ushort crc = Crc16(pkt, pkt.Length - 2);
-                pkt[pkt.Length - 2] = (byte)(crc >> 8);
-                pkt[pkt.Length - 1] = (byte)(crc & 0xFF);
+                ushort sum = Checksum(pkt, pkt.Length - 2);
+                pkt[pkt.Length - 2] = (byte)(sum >> 8);
+                pkt[pkt.Length - 1] = (byte)(sum & 0xFF);
                 return pkt;
             }
         }
@@ -254,20 +254,17 @@ namespace ICUVideoStreamer.Services
             else                 { s.WriteByte(0x82); s.WriteByte((byte)(len >> 8)); s.WriteByte((byte)(len & 0xFF)); }
         }
 
-        // ── CRC-16/CCITT ─────────────────────────────────────────────────────────
+        // ── Checksum ─────────────────────────────────────────────────────────────
 
-        private static ushort Crc16(byte[] data, int length)
+        // ST 0601's own checksum, not a CRC: the bytes added up as big-endian 16-bit words, from
+        // the first key byte to the checksum's length byte. Receivers discard a packet that gets
+        // it wrong.
+        internal static ushort Checksum(byte[] data, int length)
         {
-            ushort crc = 0xFFFF;
+            uint sum = 0;
             for (int i = 0; i < length; i++)
-            {
-                crc ^= (ushort)(data[i] << 8);
-                for (int b = 0; b < 8; b++)
-                    crc = (crc & 0x8000) != 0
-                        ? (ushort)((crc << 1) ^ 0x1021)
-                        : (ushort)(crc << 1);
-            }
-            return crc;
+                sum += (uint)data[i] << (i % 2 == 0 ? 8 : 0);
+            return (ushort)(sum & 0xFFFF);
         }
 
         // ── Big-endian encoders ───────────────────────────────────────────────────

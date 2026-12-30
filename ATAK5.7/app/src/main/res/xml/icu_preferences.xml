@@ -218,6 +218,10 @@
             android:title="@string/icu_prefs_status_badge"
             android:defaultValue="true" />
         <CheckBoxPreference
+            android:key="classic_map_button"
+            android:title="@string/icu_prefs_classic_button"
+            android:defaultValue="false" />
+        <CheckBoxPreference
             android:key="stream_screen_off"
             android:title="@string/icu_prefs_screen_off"
             android:defaultValue="false" />

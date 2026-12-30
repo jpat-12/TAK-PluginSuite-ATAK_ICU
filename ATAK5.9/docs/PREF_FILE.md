@@ -112,7 +112,7 @@ suffix (for example `fps`), and then the default.
 | `front_camera.<DEST>` | B | `true` = front camera, `false` = rear camera | `false` |
 | `camera_id.<DEST>` | S | `auto` (or empty) = built-in camera, chosen by `front_camera`; `usb` = USB/UVC camera; `network` = network camera (`net_camera_url`). A Camera2 id is specific to one device model. | `auto` |
 | `keyframe_sec.<DEST>` | I | `1`, `2`, `4` | `2` |
-| `stream_audio.<DEST>` | B | `true` = send microphone audio | `true` |
+| `stream_audio.<DEST>` | B | `true` = send microphone audio (RTSP only; RTMP streams carry no sound) | `true` |
 
 ### VIDEO, shared by both destinations
 
@@ -130,6 +130,7 @@ suffix (for example `fps`), and then the default.
 | Key | Type | Values | Default |
 |---|---|---|---|
 | `show_status_widget` | B | `true` = show the live-status badge on the map | `true` |
+| `classic_map_button` | B | `true` = draw that badge as the ICU logo, as before 3.3.5; `false` = camera in a ring | `false` |
 | `stream_screen_off` | B | `true` = keep streaming when the screen is off | `false` |
 | `power_double_press` | B | `true` = double-press the power button to start/stop the broadcast (vibrates). The user must also press **Arm** once on the phone; a file cannot do that for them | `false` |
 

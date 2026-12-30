@@ -1,5 +1,163 @@
 # Changelog
 
+## WinTAK-ICU 1.0.6 — 2026-12-29
+
+Found by running 1.0.5 in WinTAK 5.6.
+
+- **The stream ends when WinTAK closes.** It used to go on, with your camera or screen, after
+  WinTAK was gone. The recording is now finished properly too. If WinTAK crashes, Windows ends
+  the stream, but that recording can't be played.
+- **UDP and SRT send video right after Start.** The first 31 seconds were missing, also from the
+  recording, while the panel said "Streaming".
+- **A typed position stays until you press the new Use GPS button.** The next GPS update used to
+  replace it. The panel shows an orange dot while GPS isn't used.
+- **A wrong typed position is refused**, and point and comma both work. On a German Windows,
+  41.25 was read as 4125 and sent to everyone's map.
+- Viewers who join late see the picture within about 2 seconds, not up to 17.
+- "Choose a camera" goes away once you have chosen one.
+- No password warning on UDP, which sends no password. The bitrate is right on Windows languages
+  that write decimals with a comma.
+
+## WinTAK-ICU 1.0.5 — 2026-12-28
+
+- **Nothing to install besides the plugin.** The `.wpk` now includes FFmpeg 8.1.1, so ICU has
+  video right after you restart WinTAK, also without internet. The file is about 40 MB.
+- **An old FFmpeg path can't break it.** If the path in Settings is empty or wrong, ICU uses
+  its own FFmpeg. A path to a working `ffmpeg.exe` still wins.
+- A Release build now fails when FFmpeg is missing, instead of making a `.wpk` without video.
+- FFmpeg is a separate program under the GPL, version 3. Its licence and source links are in
+  the plugin's `ffmpeg` folder and in `WinTAK/THIRD-PARTY.md`.
+
+## WinTAK-ICU 1.0.4 — 2026-12-28
+
+- **The button is now in a group called "ICU"** on WinTAK's Home tab. The group was called
+  "VISTA Tools". Your settings and the panel stay as they were.
+
+## WinTAK-ICU 1.0.3 — 2026-12-28
+
+- **The panel always shows what is streamed.** With Screen Share saved in Settings, the panel
+  showed a camera while **Start Stream** sent the whole desktop. The box could also be changed
+  during a stream. The panel and the stream now use the same source, it is locked while
+  streaming, and the panel and status bar say when it is your whole screen.
+- **Recording no longer stops the stream.** With cameras that send raw video, turning on
+  recording ended the stream at once. The recording is now encoded. If its folder is missing,
+  ICU says so before it starts.
+- **Your camera is remembered.** The panel used to turn on the first camera it found. It now
+  opens with the camera you chose last, and turns on no other.
+- **It says when FFmpeg is missing**, and where to get it, in the middle of the panel.
+- Video goes out in a colour format phones can play (4:2:0). Some cameras and all screen
+  shares went out in one that many can't.
+- **Stop always stops.** FFmpeg is ended if it ignores the request, and when WinTAK closes.
+- Not yet run inside WinTAK.
+
+## 3.3.10 — 2026-12-27
+
+### ATAK-ICU, all trees
+- **The ICU icon in ATAK's toolbar and tools list is now as big as ATAK's own.** It was drawn
+  a fifth smaller, so it ended short of the icons beside it. The button in your marker's
+  round menu uses the same icon.
+- Long messages at the top of the panel wrap onto a second line and shrink to fit, instead of
+  being cut off.
+- Screen readers now call the round button **Stop** while a stream is running, and say when a
+  recording is running.
+
+## 3.3.9 — 2026-12-27
+
+### ATAK-ICU, all trees
+- **The power button now works from a dark screen.** Two presses with the screen dark did not
+  start or stop a stream, because Android announces "screen off" only after the screen has
+  faded, over a second after the press. ICU now asks Android directly.
+- **Don't press too fast from a dark screen.** Android ignores a second press that comes
+  before the screen has lit up, and no app can see it. The arm screen now says so.
+- **The map button no longer says LIVE when nothing gets through.** The dot is amber while ICU
+  connects or reconnects, and turns green with LIVE once the server has the stream. The same
+  goes for streams started with the power button.
+- **The panel shows a power button stream after ATAK restarts**, with Stop, instead of "Idle".
+- The sound setting now says that RTMP streams carry no sound. They never have.
+
+## 3.3.8 — 2026-12-26
+
+### ATAK-ICU, all trees
+- **ICU no longer hangs on "connecting" when a server accepts the call but never answers.**
+  RTSP and RTMP wait 5 seconds for each reply, then try again, and give up with a reason after
+  8 failures in a row. Stop and a network change now end a connection attempt at once. Before,
+  the attempt could carry on in the background after Stop.
+- **ICU no longer says LIVE when an RTMP server has refused the stream.** It waits for the
+  server's answer, and shows the server's reason after 5 refusals in a row (the first retries
+  take about 15 seconds). It used to say LIVE and dial about once a second without end.
+- A server that takes the stream and then closes it within 10 seconds counts as a refusal too.
+  MediaMTX does this when the path or login is wrong, so ICU still shows LIVE for a few seconds
+  at each try, and gives up after about half a minute.
+- One dropped connection is still redialed at once.
+- Tested on a computer against test servers and MediaMTX 1.15.0. Not yet tried on a phone.
+- **Viewers can open a stream sent over RTMP.** ICU sent the path twice, so a stream for `cam`
+  was filed under `cam/cam` and the shared link found nothing. It is now filed under `cam`.
+  If your server or viewers were set up for `cam/cam`, change them to `cam`, or enter `cam/cam`
+  as the path in ICU to get what you had. nginx-rtmp always needs a path with two parts, like
+  `live/cam`. Those did not work before and do now.
+- **You can have the old map button back.** Settings > Display & power > "Status badge look"
+  switches between the camera in a ring and the ICU logo used before 3.3.5. The ring stays the
+  default. The logo is now the size it was meant to be and lined up under the zoom control.
+  Device management and `.pref` files can set it with `classic_map_button`.
+
+## 3.3.7 — 2026-12-26
+
+### ATAK-ICU, all trees
+- **The position data in the video now follows the standard (MISB ST 0601).** The checksum was
+  the wrong kind, so a receiver that follows the standard would throw every packet away. The
+  sensor name and coordinate system were sent as airspeed and aircraft name, and the version
+  number was a byte too long.
+- Not yet tried on a phone or in another video app.
+
+## WinTAK-ICU 1.0.2 — 2026-12-26
+- The same fix to the position data.
+
+## 3.3.6 — 2026-12-23
+
+### ATAK-ICU, all trees
+- The "LIVE" label is centred under the map button. It sat 8 pixels too far right.
+
+## 3.3.5 — 2026-12-23
+
+### ATAK-ICU, all trees
+- **The map button has a new icon**: a white video camera in a thin ring, made to match
+  ATAK's compass and zoom buttons. It replaces the shrunken app logo.
+- **The button is the right size and lined up.** ATAK enlarges widget icons by its overlay
+  scaling setting but not their positions, so the old icon came out too big and off-centre,
+  with the status dot on top of the lens. The button now sits centred under the zoom control.
+- The dot (red when idle, green when streaming) and the "LIVE" label work as before.
+- If you have dragged the button somewhere, it stays there.
+
+## 3.3.4 — 2026-12-22
+
+### ATAK-ICU, all trees
+- **A panel broadcast can now carry on with the screen off.** Android takes the phone's
+  camera from ATAK about 5 seconds after the screen goes off, so **Keep streaming when
+  screen off** could never work alone. With **Power button start/stop** armed, ICU's own
+  service now takes the stream over, with a short gap. It keeps going after the screen
+  comes back on. As with any power-button stream, it has no KLV and stops a recording.
+- Not armed: the screen no longer times out during a phone-camera broadcast, and if you
+  turn it off yourself the panel says why the stream stopped.
+- **The status dot on the map badge could not be saved at start-up**, so it was missing.
+- The hand-over is not yet tested on a phone.
+
+## WinTAK-ICU 1.0.1 — 2026-12-22
+
+The ATAK trees are unchanged.
+
+- **Marker position is right on every Windows language.** With a decimal-comma format such
+  as German, the marker CoT was sent with `38,8977` as a latitude, which is not valid.
+- **No marker at 0,0.** Before the first position, the camera marker was sent to everyone at
+  latitude 0, longitude 0. It now waits for a position, unless you are streaming.
+- **RTMPS can check the server's certificate** against a CA certificate chosen in Settings,
+  and says so when it is not checking. FFmpeg cannot do this over RTSPS.
+- **One build per WinTAK version** from the same source (`WinTakSdkVersion`, `WinTakDir`).
+  The fixed `D:\Apps` paths are gone.
+- **Release builds make the `.wpk`**, and can sign the plugin (`SignThumbprint`).
+- Tests for the marker, stream URLs and settings, and a server test sheet.
+- With this, WinTAK-ICU covers what the separate VideoStream plugin does. It shares the video
+  on a camera marker instead of a separate video event.
+
 ## 3.3.3 — 2026-12-22
 
 ### New ATAK-ICU 5.9 tree

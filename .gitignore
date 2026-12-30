@@ -1,3 +1,16 @@
+# Private files, SDK files and builds that must never be committed
+*.key
+*.har
+*.pcap
+atak-gradle-takdev.jar
+*.apk
+*.aab
+*.wpk
+WinTAK*.dll
+*.snk
+node_modules/
+CoreConfig.xml
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Repo-root .gitignore for the TAK Plugin Suite (multi-module: ATAK5.x/, WinTAK/).
 # Patterns use **/ so they apply to every module.

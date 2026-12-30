@@ -20,6 +20,8 @@ final class ArmedState {
     /** ATAK's own panel is broadcasting, so the camera is in use there. */
     static boolean panelLive;
     static Phase phase = Phase.IDLE;
+    /** A live stream has lost its server and is dialing again. */
+    static boolean reconnecting;
     /** Why the last stream ended or could not start; empty when all is well. */
     static String note = "";
 

@@ -30,6 +30,7 @@ import com.atakmap.android.dropdown.DropDown.OnStateListener;
 import com.atakmap.android.dropdown.DropDownReceiver;
 import com.atakmap.android.icu.capture.CameraSource;
 import com.atakmap.android.icu.armed.ArmedLink;
+import com.atakmap.android.icu.armed.ScreenOffPolicy;
 import com.atakmap.android.icu.capture.CapturePipeline;
 import com.atakmap.android.icu.capture.EncoderConfig;
 import com.atakmap.android.icu.capture.Mp4Recorder;
@@ -190,8 +191,11 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
         }
         refreshDestBadge();
         refreshDestToggle();
+        statusWidget.setClassic(config.classicMapButton);
         statusWidget.setEnabled(config.showStatusWidget);
         applyPowerDoublePress(false);
+        atakContext().registerReceiver(screenOff,       // system-only broadcast: no export flag
+                new android.content.IntentFilter(Intent.ACTION_SCREEN_OFF));
         sensor.clearStaleFov();   // clear any FOV a prior build left stuck on the self marker
 
         // Settings page (pushed overlay with its own back button).
@@ -603,15 +607,15 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
                     broadcastButton.setEnabled(true);
                     broadcastButton.setImageResource(R.drawable.ic_stop);
                     broadcastButton.setBackgroundResource(R.drawable.bg_hud_button_danger);
-                    broadcastLabel.setText(R.string.icu_stop);
+                    nameBroadcastButton(R.string.icu_stop);
                     liveDot.setVisibility(View.VISIBLE);
                     previewHint.setVisibility(View.GONE);
                     showCameraView(true);
                     refreshPreviewButton();
-                    // Keep the screen awake while streaming unless the user opted to allow
-                    // it to sleep; when allowed, hold a partial wake lock so the CPU (and
-                    // thus capture/encode/network) keeps running with the screen off.
-                    root.setKeepScreenOn(!config.streamWithScreenOff);
+                    // Keep the screen awake while streaming unless the user allowed it to
+                    // sleep and something can carry on then. USB and network cameras only
+                    // need the wake lock; the phone's camera goes to the armed service.
+                    refreshKeepScreenOn();
                     if (config.streamWithScreenOff) acquireWakeLock();
                     // Put the FOV + playable feed on the operator's own self marker →
                     // renders locally and rides out on the user's own PLI (native sensor +
@@ -626,7 +630,7 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
                         ensureFeedUuid();
                         videoPublisher.publish(serverConfig, serverConfig.feedUuid);
                     }
-                    statusWidget.setStreaming(true);
+                    wasUp = false;
                     startNetworkMonitor();
                     updateLiveStatus(0);
                     // UsbCameraSource reports "open" as soon as the UVC device accepts
@@ -650,9 +654,11 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
                     klv.stop();
                     if (transports != null) transports.stopAll();
                     releaseWakeLock();
-                    statusWidget.setStreaming(false);
+                    statusWidget.setState(StreamStatusWidget.State.IDLE);
                     resetIdleUi();
-                    setStatus("Failed: " + message);
+                    if (usesPhoneCamera() && !screenIsOn())
+                        setStatusError("Stopped: the screen went off");
+                    else setStatus("Failed: " + message);
                 });
             }
             @Override public void onFrame(int totalNalUnits) {
@@ -753,7 +759,7 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
         pipeline.stop();
         if (transports != null) { transports.stopAll(); transports = null; }
         releaseWakeLock();
-        statusWidget.setStreaming(false);
+        statusWidget.setState(StreamStatusWidget.State.IDLE);
         resetIdleUi();
     }
 
@@ -836,6 +842,7 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
         }
 
         setStatus("Network changed — reconnecting…");
+        statusWidget.setState(StreamStatusWidget.State.CONNECTING);
         Toast.makeText(pluginContext, "Network changed — reconnecting the stream…",
                 Toast.LENGTH_SHORT).show();
     }
@@ -863,6 +870,35 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
         wakeLock = null;
     }
 
+    // ── Screen off during a broadcast ────────────────────────────────────────────
+
+    private final android.content.BroadcastReceiver screenOff = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            if (!isBroadcasting() || !ScreenOffPolicy.handOver(config.streamWithScreenOff,
+                    usesPhoneCamera(), armed.status().armed)) return;
+            DiagLog.d(TAG, "screen off, handing the stream to the armed service");
+            applyPowerDoublePress(false);   // it must stream with the settings used here
+            stopBroadcast();                // frees the camera and the port first
+            armed.startStream();
+        }
+    };
+
+    private boolean usesPhoneCamera() {
+        return !EncoderConfig.CAMERA_ID_USB.equals(config.cameraId)
+                && !EncoderConfig.CAMERA_ID_NETWORK.equals(config.cameraId);
+    }
+
+    private boolean screenIsOn() {
+        android.os.PowerManager pm =
+                (android.os.PowerManager) atakContext().getSystemService(Context.POWER_SERVICE);
+        return pm == null || pm.isInteractive();
+    }
+
+    private void refreshKeepScreenOn() {
+        root.setKeepScreenOn(ScreenOffPolicy.keepScreenOn(config.streamWithScreenOff,
+                usesPhoneCamera(), armed.status().armed));
+    }
+
     // ── Power button double-press (opt-in) ───────────────────────────────────────
     // Android gives ATAK no camera while the screen is off, so the button is handled by
     // armed.ArmedCaptureService in the plugin's own app. ATAK sends it the settings, and
@@ -886,15 +922,10 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
         @Override public void onArmedStatus(ArmedLink.Status s) {
             if (s.busy) stopPreview();               // the service needs the camera
             if (s.live) listArmedStream(); else unlistArmedStream();
+            if (isBroadcasting()) refreshKeepScreenOn();
             if (pipeline.isRunning()) return;        // the panel is showing its own camera
-            if (s.busy) {
-                broadcastButton.setImageResource(R.drawable.ic_stop);
-                broadcastButton.setBackgroundResource(R.drawable.bg_hud_button_danger);
-                broadcastLabel.setText(R.string.icu_stop);
-                liveDot.setVisibility(s.live ? View.VISIBLE : View.GONE);
-                setStatus(s.live ? "LIVE from the power button" : "Starting from the power button…");
-            } else {
-                resetIdleUi();
+            resetIdleUi();                           // shows a power-button stream if there is one
+            if (!s.busy) {
                 if (!s.note.isEmpty()) setStatusError(s.note);
                 else if (config.powerDoublePress && !s.armed)
                     setStatusError("Power button is not armed");
@@ -905,6 +936,7 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
     private void listArmedStream() {
         if (armedListed) {                           // e.g. the phone's own address changed
             sensor.setUrl(advertisedEndpoint().url);
+            showArmedOnMap();
             return;
         }
         armedListed = true;
@@ -914,7 +946,12 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
             ensureFeedUuid();
             videoPublisher.publish(serverConfig, serverConfig.feedUuid);
         }
-        statusWidget.setStreaming(true);
+        showArmedOnMap();
+    }
+
+    private void showArmedOnMap() {
+        statusWidget.setState(armed.status().reconnecting
+                ? StreamStatusWidget.State.CONNECTING : StreamStatusWidget.State.LIVE);
     }
 
     /** Also called before the settings change, while they still name the listed feed. If
@@ -926,7 +963,7 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
         if (serverConfig.pushEnabled()
                 && serverConfig.feedUuid != null && !serverConfig.feedUuid.isEmpty())
             videoPublisher.unpublish(serverConfig, serverConfig.feedUuid);
-        statusWidget.setStreaming(false);
+        statusWidget.setState(StreamStatusWidget.State.IDLE);
     }
 
     // ── Blackout (fake screen-off that keeps capture alive) ──────────────────────
@@ -1251,11 +1288,13 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
 
     private void setRecordingUi() {
         recordButton.setBackgroundResource(R.drawable.bg_hud_button_danger);
+        recordButton.setContentDescription(pluginContext.getString(R.string.icu_recording));
         startRecordTicker();
     }
 
     private void resetRecordUi() {
         recordButton.setBackgroundResource(R.drawable.bg_hud_button);
+        recordButton.setContentDescription(pluginContext.getString(R.string.icu_record));
         if (recordLabel != null) recordLabel.setText(R.string.icu_record);
     }
 
@@ -1288,25 +1327,32 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
 
     // ── Status UI ────────────────────────────────────────────────────────────────
 
+    /** The current broadcast has reached its server at least once. */
+    private boolean wasUp;
+
     private void updateLiveStatus(int frames) {
         if (authFailureHandled) return;   // already auto-stopped; keep the error on screen
+        if (transports == null || !pipeline.isRunning()) return;   // a late frame after a stop
 
         // A server push that failed (e.g. bad credentials) isn't reaching anyone, even
         // though the encoder keeps producing frames — so stop the broadcast outright
         // instead of showing a false "LIVE". Transports only report a failure once they
         // have exhausted their redials, so a handover in progress doesn't land here.
-        String failure = (transports != null) ? transports.failureReason() : null;
+        String failure = transports.failureReason();
         if (failure != null) { handlePushFailure(failure); return; }
 
-        // Mid-redial: frames are being produced but nothing is reaching a viewer yet. Say
-        // so rather than showing LIVE over a connection that does not currently exist.
-        if (transports != null && transports.reconnecting()) {
-            setStatus("Reconnecting…");
+        // Dialing: frames are being produced but nothing is reaching a viewer yet. Say so,
+        // here and on the map, rather than LIVE over a connection that does not exist.
+        if (!transports.delivering()) {
+            setStatus(wasUp ? "Reconnecting…" : "Connecting…");
             liveDot.setVisibility(View.GONE);
+            statusWidget.setState(StreamStatusWidget.State.CONNECTING);
             return;
         }
+        wasUp = true;
+        statusWidget.setState(StreamStatusWidget.State.LIVE);
 
-        int viewers = (transports != null) ? transports.totalViewers() : 0;
+        int viewers = transports.totalViewers();
         StringBuilder s = new StringBuilder("LIVE · ").append(config.resolution.label);
         if (viewers > 0) s.append(" · ").append(viewers).append(" viewer(s)");
         else if (frames > 0) s.append(" · streaming");
@@ -1340,13 +1386,25 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
         broadcastButton.setEnabled(true);
         broadcastButton.setImageResource(R.drawable.ic_broadcast);
         broadcastButton.setBackgroundResource(R.drawable.bg_hud_button);
-        broadcastLabel.setText(R.string.icu_broadcast);
+        nameBroadcastButton(R.string.icu_broadcast);
         liveDot.setVisibility(View.GONE);
         previewHint.setVisibility(View.VISIBLE);
         showCameraView(false);
         refreshPreviewButton();
         if (authBadge != null) authBadge.setVisibility(View.GONE);
         setStatus(pluginContext.getString(R.string.icu_status_idle));
+        if (armed.status().busy) showArmedStream(armed.status());
+    }
+
+    /** The panel is idle but the power button's stream is running: say so, and offer Stop. */
+    private void showArmedStream(ArmedLink.Status s) {
+        broadcastButton.setImageResource(R.drawable.ic_stop);
+        broadcastButton.setBackgroundResource(R.drawable.bg_hud_button_danger);
+        nameBroadcastButton(R.string.icu_stop);
+        liveDot.setVisibility(s.live && !s.reconnecting ? View.VISIBLE : View.GONE);
+        setStatus(!s.live ? "Starting from the power button…"
+                : s.reconnecting ? "Reconnecting the power button stream…"
+                : "LIVE from the power button");
     }
 
     private void refreshDestBadge() {
@@ -1387,6 +1445,7 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
         // The settings page stages its own copy of every field; after an import that
         // copy is stale, and saving it would undo the import.
         hideSettingsPage();
+        statusWidget.setClassic(config.classicMapButton);
         statusWidget.setEnabled(config.showStatusWidget);
         applyPowerDoublePress(false);
         refreshDestBadge();
@@ -1428,6 +1487,12 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
         applyPowerDoublePress(false);
         // A preview restarts too: the new destination's profile may pick another camera.
         restartCapture("Switching destination — restarting stream…");
+    }
+
+    /** The label under the button, and the name a screen reader gives it. */
+    private void nameBroadcastButton(int label) {
+        broadcastLabel.setText(label);
+        broadcastButton.setContentDescription(pluginContext.getString(label));
     }
 
     private void setStatus(String text) {
@@ -1680,7 +1745,7 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
                     Integer.toString(config.fovRangeM), android.text.InputType.TYPE_CLASS_NUMBER);
 
             // Stream microphone audio as a second (AAC) track.
-            final CharSequence[] audioOpts = { "Off", "On" };
+            final CharSequence[] audioOpts = { "Off", "On (RTMP sends no sound)" };
             final int[] audioSel = { config.streamAudio ? 1 : 0 };
             final Button audioBtn = addPicker(ctx, videoCard, "Stream audio (mic)", audioOpts[audioSel[0]]);
             audioBtn.setOnClickListener(x -> picker(ctx, "Stream audio (mic)", audioOpts,
@@ -1691,7 +1756,10 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
             final CharSequence[] widgetOpts = { "On", "Off" };
             final int[] widgetSel = { config.showStatusWidget ? 0 : 1 };
             final Button widgetBtn = addPicker(ctx, dispCard, "Status badge", widgetOpts[widgetSel[0]]);
-            final CharSequence[] screenOpts = { "No — keep screen on", "Yes — allow screen off" };
+            final CharSequence[] mapBtnOpts = { "Camera in a ring", "ICU logo (old button)" };
+            final int[] mapBtnSel = { config.classicMapButton ? 1 : 0 };
+            final Button mapBtn = addPicker(ctx, dispCard, "Status badge look", mapBtnOpts[mapBtnSel[0]]);
+            final CharSequence[] screenOpts = { "No — keep screen on", "Yes — needs Power button start/stop armed" };
             final int[] screenSel = { config.streamWithScreenOff ? 1 : 0 };
             final Button screenBtn = addPicker(ctx, dispCard, "Keep streaming when screen off",
                     screenOpts[screenSel[0]]);
@@ -1755,6 +1823,8 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
             camBtn.setOnClickListener(x -> picker(ctx, ps(R.string.icu_camera), camOpts, i -> { sel[5] = i; camBtn.setText(camOpts[i]); }));
             widgetBtn.setOnClickListener(x -> picker(ctx, "Status badge", widgetOpts,
                     i -> { widgetSel[0] = i; widgetBtn.setText(widgetOpts[i]); }));
+            mapBtn.setOnClickListener(x -> picker(ctx, "Status badge look", mapBtnOpts,
+                    i -> { mapBtnSel[0] = i; mapBtn.setText(mapBtnOpts[i]); }));
             screenBtn.setOnClickListener(x -> picker(ctx, "Keep streaming when screen off", screenOpts,
                     i -> { screenSel[0] = i; screenBtn.setText(screenOpts[i]); }));
 
@@ -1841,6 +1911,7 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
                 config.fovRefreshSec = Math.max(1, intOf(fovRefresh, 3));
                 config.fovRangeM = Math.max(1, intOf(fovRange, 100));
                 config.showStatusWidget = widgetSel[0] == 0;
+                config.classicMapButton = mapBtnSel[0] == 1;
                 config.streamWithScreenOff = screenSel[0] == 1;
                 config.powerDoublePress = powerSel[0] == 1;
 
@@ -1851,9 +1922,10 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
                 Prefs.saveProfile(atakContext(), sel[0] == 1
                         ? MediaServerConfig.Destination.LAN : MediaServerConfig.Destination.SERVER,
                         profiles[1 - sel[0]]);
+                statusWidget.setClassic(config.classicMapButton);
                 statusWidget.setEnabled(config.showStatusWidget);
                 applyPowerDoublePress(true);
-                if (isBroadcasting()) root.setKeepScreenOn(!config.streamWithScreenOff);
+                if (isBroadcasting()) refreshKeepScreenOn();
                 refreshDestBadge();
                 refreshDestToggle();
                 applyPreviewRotation();
@@ -2193,6 +2265,8 @@ public class ICUVideoDropDownReceiver extends DropDownReceiver
     @Override
     protected void disposeImpl() {
         prefImport.unregister();
+        try { atakContext().unregisterReceiver(screenOff); }
+        catch (IllegalArgumentException ignored) { }   // never registered
         unlistArmedStream();
         armed.dispose();
         getMapView().removeOnMapViewResizedListener(orientationWatcher);

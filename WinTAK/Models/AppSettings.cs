@@ -68,10 +68,28 @@ namespace ICUVideoStreamer.Models
             Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location),
             "ffmpeg", "ffmpeg.exe");
 
-        public string ResolvedFfmpegPath =>
-            !string.IsNullOrWhiteSpace(FfmpegPath) && File.Exists(FfmpegPath)
-                ? FfmpegPath
-                : BundledFfmpegPath;
+        public string ResolvedFfmpegPath => ResolveFfmpeg(FfmpegPath);
+
+        /// <summary>The FFmpeg to run: the one chosen in Settings if it is really there, otherwise
+        /// the one packed with the plugin. A path left over from an older version (moved, deleted,
+        /// or a zip or folder picked by mistake) must never stop the video.</summary>
+        public static string ResolveFfmpeg(string chosen)
+        {
+            chosen = (chosen ?? "").Trim().Trim('"');
+            string name = chosen.Substring(chosen.LastIndexOfAny(new[] { '\\', '/' }) + 1);
+            bool usable = name.StartsWith("ffmpeg", StringComparison.OrdinalIgnoreCase)
+                       && name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                       && File.Exists(chosen);
+            return usable ? chosen : BundledFfmpegPath;
+        }
+
+        /// <summary>No FFmpeg to run. The .wpk includes one, so the installation is damaged
+        /// (antivirus removing it is the likely cause) or it is a developer build.</summary>
+        public bool FfmpegMissing => !File.Exists(ResolvedFfmpegPath);
+
+        public const string FfmpegMissingText =
+            "ICU's video program (ffmpeg.exe) is missing, so there is no video. Install the ICU "
+            + "plugin again. If it goes missing again, check whether your antivirus removed it.";
 
         // ── Derived URLs ─────────────────────────────────────────────────────────
 
@@ -94,6 +112,19 @@ namespace ICUVideoStreamer.Models
         public bool IsEncryptedTransport
         {
             get { string p = EffectiveProtocol; return p == "RTMPS" || p == "RTSPS"; }
+        }
+
+        /// <summary>
+        /// CA certificate FFmpeg checks the server against, or null when none is set.
+        /// FFmpeg honours it for RTMPS; its RTSPS client does not pass TLS options on.
+        /// </summary>
+        public string TlsCaFile
+        {
+            get
+            {
+                string path = (CertificatePath ?? "").Trim();
+                return path.Length > 0 && IsEncryptedTransport ? path : null;
+            }
         }
 
         /// <summary>The configured URL with its scheme matching <see cref="EffectiveProtocol"/>,
@@ -261,12 +292,29 @@ namespace ICUVideoStreamer.Models
                     return "UDP port " + u.Port + " is used by TAK for CoT. Pick a different port "
                          + "for video (e.g. 5004).";
             }
+
+            // FFmpeg ends the whole stream when it can't write the recording.
+            if (EnableRecording && (string.IsNullOrWhiteSpace(RecordingPath) || !Directory.Exists(RecordingPath)))
+                return "Recording is on, but its folder "
+                     + (string.IsNullOrWhiteSpace(RecordingPath) ? "isn't set" : "doesn't exist: " + RecordingPath)
+                     + ". Choose a folder in Settings, or turn recording off.";
+
+            string ca = TlsCaFile;
+            if (ca != null)
+            {
+                string ext = Path.GetExtension(ca).ToLowerInvariant();
+                if (ext == ".p12" || ext == ".pfx")
+                    return "The certificate must be a PEM CA file (.pem/.crt/.cer), not " + ext + ".";
+                if (!File.Exists(ca))
+                    return "Certificate not found: " + ca;
+            }
             return null;
         }
 
-        /// <summary>True when a password is set but would travel without TLS.</summary>
+        /// <summary>True when a password is set but would travel without TLS. UDP has no login,
+        /// so nothing is sent there.</summary>
         public bool CredentialsWithoutTls =>
-            !string.IsNullOrEmpty(StreamUsername) && !string.IsNullOrEmpty(StreamPassword)
+            EffectiveProtocol != "UDP" && !string.IsNullOrEmpty(StreamUsername) && !string.IsNullOrEmpty(StreamPassword)
             && !IsEncryptedTransport;
 
         // ── Persistence ──────────────────────────────────────────────────────────
@@ -323,6 +371,18 @@ namespace ICUVideoStreamer.Models
                     new DataContractJsonSerializer(typeof(AppSettings)).WriteObject(fs, this);
             }
             catch { }
+        }
+
+        /// <summary>
+        /// Saves only the chosen camera and Screen Share, so the panel opens with them next time.
+        /// Merged into the file on disk, because the floating widget saves its position there.
+        /// </summary>
+        public void SaveSource()
+        {
+            var onDisk = Load();
+            onDisk.VideoDevice       = VideoDevice;
+            onDisk.EnableScreenShare = EnableScreenShare;
+            onDisk.Save();
         }
 
         // ── DPAPI helpers ─────────────────────────────────────────────────────────

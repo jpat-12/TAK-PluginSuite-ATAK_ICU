@@ -36,10 +36,15 @@
                 android:id="@+id/icu_status"
                 style="@style/Icu.Text.Title"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="match_parent"
                 android:layout_weight="1"
-                android:singleLine="true"
+                android:gravity="center_vertical"
+                android:maxLines="2"
                 android:ellipsize="end"
+                android:autoSizeTextType="uniform"
+                android:autoSizeMinTextSize="11sp"
+                android:autoSizeMaxTextSize="18sp"
+                android:autoSizeStepGranularity="1sp"
                 android:text="@string/icu_status_idle" />
 
             <TextView

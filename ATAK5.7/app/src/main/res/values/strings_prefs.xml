@@ -56,6 +56,7 @@
 
     <!-- DISPLAY & POWER -->
     <string name="icu_prefs_status_badge">Show status badge on the map</string>
+    <string name="icu_prefs_classic_button">Use the old ICU logo as the status badge</string>
     <string name="icu_prefs_screen_off">Keep streaming when the screen is off</string>
     <string name="icu_prefs_power">Power button start/stop</string>
     <string name="icu_prefs_power_sum">Double-press the power button to start or stop the broadcast.</string>

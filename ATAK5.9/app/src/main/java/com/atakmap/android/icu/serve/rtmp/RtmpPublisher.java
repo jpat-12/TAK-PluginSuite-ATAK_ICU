@@ -1,17 +1,21 @@
 package com.atakmap.android.icu.serve.rtmp;
 
-import android.util.Log;
+import com.atakmap.android.icu.util.Log;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
+import java.io.EOFException;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.net.SocketException;
+import java.net.SocketTimeoutException;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
 import java.util.concurrent.CountDownLatch;
@@ -30,6 +34,9 @@ import java.util.concurrent.TimeUnit;
 public class RtmpPublisher {
 
     private static final String TAG = "ICU.Rtmp";
+
+    /** How long the server may take over each reply while the publish is being set up. */
+    private static final int REPLY_TIMEOUT_MS = 5000;
 
     // Chunk stream ids
     private static final int CSID_CONTROL = 2;
@@ -51,11 +58,11 @@ public class RtmpPublisher {
     private final String publishName;
     private final String tcUrl;
 
-    private Socket socket;
+    private final Socket socket = new Socket();   // made up front so close() can end a dial
     private DataInputStream  in;
     private DataOutputStream out;
     private Thread readerThread;
-    private volatile boolean running;
+    private volatile boolean closed;
 
     private int outChunkSize = 4096;
     private volatile int inChunkSize = 128;
@@ -63,63 +70,149 @@ public class RtmpPublisher {
 
     private final CountDownLatch connectLatch = new CountDownLatch(1);
     private final CountDownLatch streamLatch  = new CountDownLatch(1);
+    private final CountDownLatch publishLatch = new CountDownLatch(1);
 
     private volatile boolean ready;
     /** Why the publish died, when it died on its own rather than being closed by us. */
     private volatile String  failure;
+    private volatile boolean refused;          // the server itself said no, or hung up on us
+    private volatile boolean publishSent;
     private volatile boolean seqHeaderSent;
     private volatile boolean sawKeyframe;
     private long baseTsUs = -1;
     private byte[] sps, pps;
 
-    public RtmpPublisher(String host, int port, String app, String publishName) {
+    /** @param path the path of the address viewers open, {@code rtmp://host:port/path} */
+    public RtmpPublisher(String host, int port, String path) {
         this.host = host;
         this.port = port;
-        this.app  = app;
-        this.publishName = publishName;
+        String[] parts = splitPath(path);
+        this.app  = parts[0];
+        this.publishName = parts[1];
         this.tcUrl = "rtmp://" + host + ":" + port + "/" + app;
+    }
+
+    /**
+     * Split a path into RTMP's application and stream name the way FFmpeg does, which ATAK's
+     * player uses, so that viewers find the stream at the address we publish:
+     * {@code cam} is ("", cam), {@code live/cam} is (live, cam) and {@code a/b/cam} is (a/b, cam).
+     * Anything after a '?' (a login, for example) belongs to the stream name.
+     */
+    static String[] splitPath(String path) {
+        path = path.replaceFirst("^/+", "");
+        int query = path.indexOf('?');
+        int end = query < 0 ? path.length() : query;
+        int slash = path.indexOf('/');
+        if (slash < 0 || slash >= end) return new String[] { "", path };
+        int second = path.indexOf('/', slash + 1);
+        if (second >= 0 && second < end) slash = second;
+        return new String[] { path.substring(0, slash), path.substring(slash + 1) };
     }
 
     public boolean isReady() { return ready; }
 
-    /** Non-null when a write failed and closed the publish; null if it is healthy or we
+    /** The server answered and turned the stream down. */
+    public static final class RefusedException extends IOException {
+        RefusedException(String why) { super(why); }
+    }
+
+    /** Non-null when the publish died on its own; null if it is healthy or we
      *  closed it deliberately. Lets the transport log a real reason before redialing. */
     public String failureReason() { return failure; }
 
+    /** True when it was the server that ended the publish, rather than the network. */
+    public boolean endedByServer() { return refused; }
+
     // ── Lifecycle ────────────────────────────────────────────────────────────
 
-    /** Blocking: connect, handshake, and negotiate up to the publish command. */
+    /**
+     * Blocking: connect, handshake, and negotiate until the server accepts the stream.
+     * {@link #close()} from another thread ends it at once.
+     */
     public void connect() throws IOException, InterruptedException {
-        socket = new Socket();
         socket.connect(new InetSocketAddress(host, port), 5000);
         socket.setTcpNoDelay(true);
+        socket.setSoTimeout(REPLY_TIMEOUT_MS);
         in  = new DataInputStream(new BufferedInputStream(socket.getInputStream()));
         out = new DataOutputStream(new BufferedOutputStream(socket.getOutputStream()));
 
-        handshake();
-        running = true;
+        try {
+            handshake();
+        } catch (SocketTimeoutException e) {
+            throw new IOException("server did not answer the RTMP handshake");
+        } catch (EOFException e) {
+            throw new IOException("server closed the connection");
+        }
+        socket.setSoTimeout(0);    // from here the reader thread waits for as long as it takes
         readerThread = new Thread(this::readLoop, "ICU-RtmpReader");
         readerThread.start();
 
-        sendSetChunkSize(outChunkSize);
-        sendConnect();
-        if (!connectLatch.await(5, TimeUnit.SECONDS))
-            throw new IOException("RTMP connect timed out");
+        try {
+            sendSetChunkSize(outChunkSize);
+            sendConnect();
+            if (!answered(connectLatch)) throw new IOException("server did not answer RTMP connect");
 
-        sendCreateStream();
-        if (!streamLatch.await(5, TimeUnit.SECONDS))
-            throw new IOException("RTMP createStream timed out");
+            sendCreateStream();
+            if (!answered(streamLatch)) throw new IOException("server did not answer RTMP createStream");
 
-        sendPublish();
+            publishSent = true;
+            sendPublish();
+            // Servers should confirm with onStatus. One that got this far and says nothing, but
+            // keeps the connection open, is taken as a yes.
+            if (!answered(publishLatch)) Log.w(TAG, "no reply to publish; streaming anyway");
+        } catch (IOException e) {
+            throwIfDead();         // the server's own reason beats "socket closed"
+            throw e;
+        }
         ready = true;
+        if (failure != null || closed) { ready = false; throwIfDead(); }
         Log.d(TAG, "RTMP ready, streamId=" + streamId);
     }
 
+    /** Wait for a reply. False on a timeout; throws if the publish was refused or died. */
+    private boolean answered(CountDownLatch reply) throws IOException, InterruptedException {
+        boolean ok = reply.await(REPLY_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+        throwIfDead();
+        return ok;
+    }
+
+    private void throwIfDead() throws IOException {
+        if (failure != null) throw refused ? new RefusedException(failure) : new IOException(failure);
+        if (closed) throw new IOException("closed");
+    }
+
+    /** The publish is over and it wasn't our doing. The first reason is the one kept. */
+    private void fail(String why, boolean byServer) {
+        synchronized (connectLatch) {          // not "this": a stuck write may be holding that
+            if (closed) return;
+            refused = byServer;
+            failure = why;
+            close();
+        }
+    }
+
+    /**
+     * The server hung up. Once the publish has been sent that is a refusal: MediaMTX, for one,
+     * accepts every publish and closes it a few seconds later if the path or login is wrong.
+     */
+    private void serverHungUp() {
+        if (publishSent) fail("server closed the stream — check the stream path and login", true);
+        else             fail("server closed the connection", false);
+    }
+
+    /** A reset or broken pipe is the other end closing with our video still unread. */
+    private static boolean isHangUp(Exception e) {
+        String m = String.valueOf(e.getMessage()).toLowerCase(Locale.US);
+        return e instanceof SocketException && (m.contains("reset") || m.contains("broken pipe"));
+    }
+
     public void close() {
-        running = false;
+        closed = true;
         ready = false;
-        try { if (socket != null) socket.close(); } catch (Exception ignored) {}
-        socket = null;
+        try { socket.close(); } catch (Exception ignored) {}
+        connectLatch.countDown();              // let a connect() in progress out
+        streamLatch.countDown();
+        publishLatch.countDown();
     }
 
     // ── Video in ─────────────────────────────────────────────────────────────
@@ -152,8 +245,8 @@ public class RtmpPublisher {
             // up. Record why before closing: the transport reads this to decide it needs to
             // redial, instead of quietly dropping frames for the rest of the broadcast.
             Log.w(TAG, "sendVideo: " + e.getMessage());
-            failure = e.getMessage();
-            close();
+            if (isHangUp(e)) serverHungUp();
+            else fail(e.getMessage(), false);
         }
     }
 
@@ -185,6 +278,7 @@ public class RtmpPublisher {
         out.flush();
 
         int s0 = in.read();                              // S0
+        if (s0 < 0) throw new EOFException();
         if (s0 != 0x03) throw new IOException("Bad RTMP version: " + s0);
         byte[] s1 = new byte[1536]; in.readFully(s1);    // S1
         byte[] s2 = new byte[1536]; in.readFully(s2);    // S2
@@ -287,12 +381,15 @@ public class RtmpPublisher {
 
     private void readLoop() {
         try {
-            while (running) {
+            while (!closed) {
                 Message m = readMessage();
                 if (m != null) dispatch(m);
             }
-        } catch (IOException e) {
-            if (running) Log.d(TAG, "reader ended: " + e.getMessage());
+        } catch (EOFException e) {
+            serverHungUp();
+        } catch (Exception e) {                // I/O, or bytes that aren't valid RTMP
+            if (isHangUp(e)) serverHungUp();
+            else fail("connection lost: " + e.getMessage(), false);
         }
     }
 
@@ -384,15 +481,45 @@ public class RtmpPublisher {
                     streamLatch.countDown();
                 }
             } else if ("_error".equals(cmd)) {
-                Log.w(TAG, "RTMP _error (txn " + t + ")");
-                // release any waiters so connect() fails fast rather than timing out
-                connectLatch.countDown();
-                streamLatch.countDown();
+                r.read();                        // command object
+                refuse(r.hasMore() ? r.read() : null);
             } else if ("onStatus".equals(cmd)) {
-                Log.d(TAG, "RTMP onStatus");
+                r.read();                        // command object (null)
+                onStatus(r.hasMore() ? r.read() : null);
             }
         } catch (Exception e) {
             Log.w(TAG, "handleCommand: " + e.getMessage());
         }
+    }
+
+    /** {@code info} is an object with level, code and description, or just the code. */
+    private void onStatus(Object info) {
+        String code = field(info, "code");
+        Log.d(TAG, "RTMP onStatus " + code);
+        if ("NetStream.Publish.Start".equals(code)) {
+            publishLatch.countDown();
+        } else if ("error".equals(field(info, "level"))
+                || code.startsWith("NetStream.Publish.Bad")
+                || code.startsWith("NetStream.Publish.Denied")
+                || code.startsWith("NetStream.Publish.Rejected")
+                || code.endsWith(".Failed")) {
+            refuse(info);
+        }
+    }
+
+    private void refuse(Object info) {
+        String code = field(info, "code"), text = field(info, "description");
+        String why = text.isEmpty() ? code : code.isEmpty() ? text : text + " (" + code + ")";
+        // This ends up on screen, and it is whatever the server chose to send.
+        why = why.replaceAll("\\p{Cntrl}", " ").trim();
+        if (why.length() > 160) why = why.substring(0, 160);
+        Log.w(TAG, "RTMP refused: " + why);
+        fail("server refused the stream" + (why.isEmpty() ? "" : ": " + why), true);
+    }
+
+    private static String field(Object info, String key) {
+        Object v = info instanceof Map ? ((Map<?, ?>) info).get(key)
+                 : "code".equals(key) ? info : null;
+        return v instanceof String ? (String) v : "";
     }
 }

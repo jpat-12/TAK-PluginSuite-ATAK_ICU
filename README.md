@@ -7,17 +7,27 @@ There are two separate plugins here:
 
 | Plugin | Runs on | Ready to install? |
 |---|---|---|
-| **ATAK-ICU** | Android, with ATAK 5.6, 5.7, 5.8 or 5.9 | Yes for 5.6 to 5.8, from [Releases](https://github.com/jpat-12/TAK-PluginSuite-ATAK_ICU/releases). For 5.9, build it yourself |
-| **WinTAK-ICU** | Windows, with WinTAK 5.6 | No download yet. [Build it yourself](WinTAK/README.md) |
+| **ATAK-ICU** | Android, with ATAK 5.6, 5.7, 5.8 or 5.9 | Yes, from [Releases](https://github.com/jpat-12/TAK-PluginSuite-ATAK_ICU/releases). ATAK 5.9 needs release 3.3.10 or later |
+| **WinTAK-ICU** | Windows, with WinTAK 5.6, 5.7, 5.8 or 5.9 | From release 3.3.10 on, as a `.wpk` file in [Releases](https://github.com/jpat-12/TAK-PluginSuite-ATAK_ICU/releases). It hasn't been run inside WinTAK yet. [How to install or build it](WinTAK/README.md) |
 
 ![How video gets from the camera to other people's maps](docs/flow-tak-pluginsuite-icu.png)
+
+## What it looks like
+
+![A map with ALPHA 1's marker and a blue wedge showing where the camera points, next to the ATAK-ICU panel, which says LIVE, 720p, 2 viewers, and shows the camera picture and the Stop, Record, LAN and Blackout buttons](docs/images/live-broadcast.png)
+
+*Simulated: ATAK-ICU while it is live, with a made-up map and camera picture. The blue wedge shows which way the phone's camera points.*
+
+<img src="docs/images/broadcast-settings.png" width="420" alt="The Settings page with Scan QR to Fill In Stream URL, Broadcast Alias, Destination Type, Push Protocol, Server Address, Port and Stream Path">
+
+*Simulated: the settings for sending to a media server. The server and names are made up.*
 
 **New to TAK?** TAK (Team Awareness Kit) is a family of map apps that show a team where everyone is. **ATAK** is
 the Android app and **WinTAK** the Windows one. A **plugin** is an add-on you install next to the app.
 
 ## What you need (Android)
 
-- A phone or tablet with **ATAK-CIV 5.6, 5.7 or 5.8**. The version is shown on ATAK's start-up screen.
+- A phone or tablet with **ATAK-CIV 5.6, 5.7, 5.8 or 5.9**. The version is shown on ATAK's start-up screen.
 - One way for viewers to reach the video:
   - **Same network:** everyone is on the same Wi-Fi, VPN or mesh as your phone. No server needed.
   - **Media server:** a server such as [MediaMTX](https://github.com/bluenviron/mediamtx) or a TAK Restreamer.
@@ -26,7 +36,7 @@ the Android app and **WinTAK** the Windows one. A **plugin** is an add-on you in
 ## Install on Android
 
 1. On the device, open the [latest release](https://github.com/jpat-12/TAK-PluginSuite-ATAK_ICU/releases/latest) and
-   download the APK with **your ATAK version** in its name, for example `…-5.8.0-civ-release.apk` for ATAK 5.8.
+   download the APK with **your ATAK version** in its name, for example `…-ATAK-5.8-civ-release.apk` for ATAK 5.8.
    A plugin built for one version won't load in another.
 2. Open the file and tap **Install**. If Android asks, allow your browser or file manager to install apps.
 3. Open ATAK. If it asks whether to load the new plugin, accept. If it doesn't ask, open ATAK's menu (☰), choose
@@ -74,8 +84,8 @@ Every setting can be sent to devices in an ATAK preference file, by data package
 | **ATAK-ICU** | Phone camera or USB webcam | From the phone itself (RTSP), or to a server (RTSP, RTMP). SRT is planned | Your own marker carries the video and its viewing direction |
 | **WinTAK-ICU** | Webcam or screen share, through [FFmpeg](https://ffmpeg.org) | RTMP, RTMPS, RTSP, RTSPS, SRT, UDP | A video marker, resent every 10 seconds |
 
-The source here is newer than the latest release (3.2.0). [CHANGELOG.md](CHANGELOG.md) lists what is new and what
-hasn't been tested on a phone yet, including streaming with the power button.
+[CHANGELOG.md](CHANGELOG.md) lists what is new in each version and what hadn't been tested on a phone when it was
+written. The release notes say which ATAK versions and stream types have been tried.
 
 ## For developers
 
@@ -88,7 +98,7 @@ ATAK version, because each builds against its own SDK.
 | [`ATAK5.8/`](ATAK5.8/README.md) | ATAK-CIV 5.8.0.4 |
 | [`ATAK5.7/`](ATAK5.7/README.md) | ATAK-CIV 5.7.0.7 |
 | [`ATAK5.6/`](ATAK5.6/README.md) | ATAK-CIV 5.6.0 |
-| [`WinTAK/`](WinTAK/README.md) | WinTAK 5.6 (C#, Visual Studio 2022) |
+| [`WinTAK/`](WinTAK/README.md) | WinTAK 5.6, 5.7, 5.8 and 5.9, one build for each (C#, Visual Studio 2022) |
 
 To build for Android you need JDK 17, the Android SDK, and the matching ATAK-CIV SDK from
 [tak.gov](https://tak.gov) (free account).

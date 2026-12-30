@@ -1,6 +1,7 @@
 using System;
 using System.Collections.ObjectModel;
 using System.ComponentModel.Composition;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -29,6 +30,7 @@ namespace ICUVideoStreamer
 
         // Plugin-owned services
         private AppSettings          _settings;
+        private VideoSourceSelection _source;   // what the panel shows and Start streams
         private StreamingService     _streamingService;
         private CameraPreviewService _previewService;
         private KlvService           _klvService;
@@ -43,6 +45,9 @@ namespace ICUVideoStreamer
         private double _lat;
         private double _lon;
         private double _alt;
+        private bool   _manualPosition; // the user typed it, so GPS must not replace it
+
+        private readonly HostExit _hostExit;
 
         // ── Observable properties ────────────────────────────────────────────────
 
@@ -65,14 +70,11 @@ namespace ICUVideoStreamer
         public bool IsStreaming
         {
             get => _isStreaming;
-            private set
-            {
-                if (SetProperty(ref _isStreaming, value))
-                    OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(nameof(CanChangeSource)));
-            }
+            private set => SetProperty(ref _isStreaming, value);
         }
 
-        public bool CanChangeSource => !IsStreaming;
+        // False from the moment Start is pressed: FFmpeg only starts 600 ms later.
+        public bool CanChangeSource => !_source.IsLocked;
 
         private System.Windows.Media.ImageSource _frozenPreviewBitmap;
         public System.Windows.Media.ImageSource PreviewBitmap => _previewService?.Bitmap ?? _frozenPreviewBitmap;
@@ -120,33 +122,53 @@ namespace ICUVideoStreamer
         private string _altText = "0.0";
         public string AltText { get => _altText; private set => SetProperty(ref _altText, value); }
 
-        private string _selectedCamera = "";
         public string SelectedCamera
         {
-            get => _selectedCamera;
-            set
-            {
-                if (SetProperty(ref _selectedCamera, value))
-                {
-                    _settings.VideoDevice = value ?? "";
-                    UpdatePreview();
-                }
-            }
+            get => _source.SelectedCamera;
+            set { if (_source.SelectCamera(value)) OnSourceChosen(); }
         }
 
-        private bool _isScreenShare;
         public bool IsScreenShare
         {
-            get => _isScreenShare;
-            set
-            {
-                if (SetProperty(ref _isScreenShare, value))
-                {
-                    _settings.EnableScreenShare = value;
-                    UpdatePreview();
-                }
-            }
+            get => _source.IsScreenShare;
+            set { if (_source.SetScreenShare(value)) OnSourceChosen(); }
         }
+
+        private void OnSourceChosen()
+        {
+            _settings.SaveSource();
+            NotifySource();
+            ShowSourceStatus();
+            UpdatePreview();
+        }
+
+        // What is still missing before Start, or "Ready". Also clears an old "choose a camera".
+        private void ShowSourceStatus() =>
+            StatusText = IsFfmpegMissing
+                ? AppSettings.FfmpegMissingText
+                : _source.Problem(CameraDevices.Count) ?? "Ready";
+
+        // The panel has no copy of the source to keep in step; it only has to look again.
+        private void NotifySource()
+        {
+            Notify(nameof(SelectedCamera));
+            Notify(nameof(IsScreenShare));
+            Notify(nameof(CanChangeSource));
+        }
+
+        private void Notify(string property) =>
+            OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(property));
+
+        private void LockSource(bool locked)
+        {
+            _source.IsLocked = locked;
+            NotifySource();
+            StartStreamCommand.RaiseCanExecuteChanged();
+            RefreshDevicesCommand.RaiseCanExecuteChanged();
+        }
+
+        public bool   IsFfmpegMissing   => _settings.FfmpegMissing;
+        public string FfmpegMissingText => AppSettings.FfmpegMissingText;
 
         private string _manualLat = "";
         public string ManualLat { get => _manualLat; set => SetProperty(ref _manualLat, value); }
@@ -203,6 +225,7 @@ namespace ICUVideoStreamer
         public DelegateCommand OpenSettingsCommand         { get; }
         public DelegateCommand RefreshDevicesCommand       { get; }
         public DelegateCommand ApplyLocationCommand        { get; }
+        public DelegateCommand UseGpsCommand               { get; }
         public DelegateCommand ToggleManualLocationCommand { get; }
         public DelegateCommand CopyStreamUrlCommand        { get; }
 
@@ -213,17 +236,19 @@ namespace ICUVideoStreamer
         {
             _locationService = locationService;
             _cotSender       = cotSender;
+            _settings        = AppSettings.Load();
+            _source          = new VideoSourceSelection(_settings);
 
-            StartStreamCommand          = new DelegateCommand(OnStartStream, () => !IsStreaming);
+            StartStreamCommand          = new DelegateCommand(OnStartStream, () => CanChangeSource);
             StopStreamCommand           = new DelegateCommand(OnStopStream,  () => IsStreaming);
             OpenSettingsCommand         = new DelegateCommand(OnOpenSettings);
-            RefreshDevicesCommand       = new DelegateCommand(OnRefreshDevices);
+            RefreshDevicesCommand       = new DelegateCommand(OnRefreshDevices, () => CanChangeSource);
             ApplyLocationCommand        = new DelegateCommand(OnApplyLocation);
+            UseGpsCommand               = new DelegateCommand(OnUseGps, () => _manualPosition);
             ToggleManualLocationCommand = new DelegateCommand(() =>
                 IsManualLocationExpanded = !IsManualLocationExpanded);
             CopyStreamUrlCommand        = new DelegateCommand(OnCopyStreamUrl);
 
-            _settings = AppSettings.Load();
             InitializeServices();
             StartClockTimer();
             OnRefreshDevices();
@@ -241,25 +266,39 @@ namespace ICUVideoStreamer
             // streaming state so other ATAK devices always see the sensor marker.
             SendSensorCot();
             StartSensorCotTimer();
+
+            _hostExit = new HostExit(graceMs =>
+            {
+                _previewService?.Stop();
+                _streamingService?.Stop(graceMs);
+            });
         }
 
         // ── WinTAK GPS integration ────────────────────────────────────────────────
 
         private void OnPositionChanged(object sender, PositionChangedEventArgs e)
         {
-            _lat = e.Position.Latitude;
-            _lon = e.Position.Longitude;
-            _alt = e.Position.Altitude;
-            _klvService?.UpdateLocation(_lat, _lon, _alt);
+            double lat = e.Position.Latitude, lon = e.Position.Longitude, alt = e.Position.Altitude;
 
+            // All on the UI thread, so an update already under way can't undo a typed position.
             Application.Current?.Dispatcher.InvokeAsync(() =>
             {
-                LatText = _lat.ToString("F7");
-                LonText = _lon.ToString("F7");
-                AltText = _alt.ToString("F1");
+                if (_manualPosition) return;
+                SetPosition(lat, lon, alt);
                 GpsDotColor  = Brushes.LimeGreen;
                 GpsStatusText = "GPS Active";
             });
+        }
+
+        private void SetPosition(double lat, double lon, double alt)
+        {
+            _lat = lat;
+            _lon = lon;
+            _alt = alt;
+            LatText = lat.ToString("F7");
+            LonText = lon.ToString("F7");
+            AltText = alt.ToString("F1");
+            _klvService?.UpdateLocation(lat, lon, alt);
         }
 
         private void OnGpsConnectionChanged(object sender, EventArgs e)
@@ -272,21 +311,19 @@ namespace ICUVideoStreamer
             try
             {
                 var pos = _locationService.GetGpsPosition();
-                if (pos != null)
-                {
-                    _lat = pos.Latitude;
-                    _lon = pos.Longitude;
-                    _alt = pos.Altitude;
-                    LatText = _lat.ToString("F7");
-                    LonText = _lon.ToString("F7");
-                    AltText = _alt.ToString("F1");
-                }
+                if (pos != null) SetPosition(pos.Latitude, pos.Longitude, pos.Altitude);
             }
             catch { }
         }
 
         private void UpdateGpsStatus()
         {
+            if (_manualPosition)
+            {
+                GpsDotColor   = Brushes.Orange;
+                GpsStatusText = "Typed position, GPS not used";
+                return;
+            }
             bool hasGps = _locationService.HasConnections;
             GpsDotColor   = hasGps ? Brushes.LimeGreen : Brushes.Red;
             GpsStatusText = hasGps ? "GPS Active" : "No GPS";
@@ -319,6 +356,7 @@ namespace ICUVideoStreamer
             _klvService.UpdateLocation(_lat, _lon, _alt);
 
             RefreshStreamUrlDisplay();
+            Notify(nameof(IsFfmpegMissing));
         }
 
         private void StartClockTimer()
@@ -334,7 +372,9 @@ namespace ICUVideoStreamer
         {
             bool shouldPreview = !string.IsNullOrEmpty(SelectedCamera)
                                  && !IsScreenShare
-                                 && !IsStreaming;
+                                 && !_source.IsLocked
+                                 && !IsFfmpegMissing
+                                 && !(_hostExit?.IsClosing ?? false);
 
             if (shouldPreview)
             {
@@ -356,6 +396,16 @@ namespace ICUVideoStreamer
 
         private void OnStartStream()
         {
+            if (_source.IsLocked) return;
+            // Taken once, here: this is the source on screen when the user pressed Start.
+            VideoSource source = _source.Current;
+            if (source == null)
+            {
+                StatusText = _source.Problem(CameraDevices.Count);
+                return;
+            }
+            LockSource(true);
+
             _frozenPreviewBitmap = _previewService?.Bitmap; // keep last frame visible while streaming
             _previewService?.Stop();
             _previewService = null;
@@ -369,18 +419,28 @@ namespace ICUVideoStreamer
 
             // Give DirectShow time to fully release the camera before FFmpeg opens it
             System.Threading.Tasks.Task.Delay(600).ContinueWith(_ =>
-                Application.Current?.Dispatcher.InvokeAsync(StartStreamCore));
+                Application.Current?.Dispatcher.InvokeAsync(() => StartStreamCore(source)));
         }
 
-        private void StartStreamCore()
+        private void StartStreamCore(VideoSource source)
         {
-            _streamingService.Start(_klvService?.PipeName);
-            if (!_streamingService.IsStreaming) return;
+            if (_hostExit.IsClosing) return;
+            _hostExit.WatchMainWindow();
+            _streamingService.Start(source, _klvService?.PipeName);
+            if (!_streamingService.IsStreaming)
+            {
+                // Refused, with the reason in the status bar. Give the source and preview back.
+                _klvService?.Stop();
+                _frozenPreviewBitmap = null;
+                LockSource(false);
+                UpdatePreview();
+                return;
+            }
 
             IsStreaming         = true;
             StreamStatusHub.IsStreaming = true; // drive the floating status widget
             StreamDotColor      = Brushes.LimeGreen;
-            StatusText          = "Streaming";
+            StatusText          = "Streaming " + source;
             RecBadgeVisibility  = _settings.EnableRecording ? Visibility.Visible : Visibility.Collapsed;
             RefreshStreamUrlDisplay();
             StartStreamTimer();
@@ -389,7 +449,6 @@ namespace ICUVideoStreamer
             // as soon as the stream starts (timer is already running from constructor).
             SendSensorCot();
 
-            StartStreamCommand.RaiseCanExecuteChanged();
             StopStreamCommand.RaiseCanExecuteChanged();
         }
 
@@ -402,6 +461,10 @@ namespace ICUVideoStreamer
         /// </summary>
         private void SendSensorCot()
         {
+            // No position yet: a marker at 0,0 would put this camera in the Gulf of Guinea on
+            // every map. While streaming it is still sent, because it carries the video link.
+            if (_lat == 0 && _lon == 0 && !_manualPosition && !IsStreaming) return;
+
             var (uid, callsign) = GetSelfIdentity();
             // Append "-SENSOR" so this is a distinct map entity from the WinTAK
             // device dot.  ICU does the same by being a physically separate device
@@ -445,7 +508,7 @@ namespace ICUVideoStreamer
             BitrateText        = "";
             RecBadgeVisibility = Visibility.Collapsed;
             StopStreamTimer();
-            StartStreamCommand.RaiseCanExecuteChanged();
+            LockSource(false);
             StopStreamCommand.RaiseCanExecuteChanged();
 
             RefreshStreamUrlDisplay();
@@ -519,8 +582,11 @@ namespace ICUVideoStreamer
             if (win.ShowDialog() == true)
             {
                 _settings.Save();
-                InitializeServices();
+                InitializeServices(); // ends a running stream, so it can't outlive a changed source
                 RefreshStreamUrlDisplay();
+                NotifySource();
+                ShowSourceStatus();
+                UpdatePreview();
             }
         }
 
@@ -529,26 +595,39 @@ namespace ICUVideoStreamer
             var devices = StreamingService.EnumerateVideoDevices(_settings.FfmpegPath);
             Application.Current?.Dispatcher.InvokeAsync(() =>
             {
-                CameraDevices.Clear();
-                foreach (string d in devices)
-                    CameraDevices.Add(d);
-                if (CameraDevices.Count > 0 && string.IsNullOrEmpty(SelectedCamera))
-                    SelectedCamera = CameraDevices[0]; // setter calls UpdatePreview
-                else
-                    UpdatePreview();
+                if (_source.IsLocked) return; // a stream started meanwhile
+                _source.Refresh(CameraDevices, devices);
+                NotifySource();
+                UpdatePreview();
+                ShowSourceStatus();
             });
         }
 
         private void OnApplyLocation()
         {
-            if (double.TryParse(ManualLat, out double lat)) _lat = lat;
-            if (double.TryParse(ManualLon, out double lon)) _lon = lon;
-            if (double.TryParse(ManualAlt, out double alt)) _alt = alt;
-            LatText    = _lat.ToString("F7");
-            LonText    = _lon.ToString("F7");
-            AltText    = _alt.ToString("F1");
-            _klvService?.UpdateLocation(_lat, _lon, _alt);
-            StatusText = "Location overridden manually";
+            string problem = ManualPosition.Parse(ManualLat, ManualLon, ManualAlt, _alt,
+                CultureInfo.CurrentCulture, out ManualPosition typed);
+            if (problem != null)
+            {
+                StatusText = problem;
+                return;
+            }
+            _manualPosition = true;
+            SetPosition(typed.Latitude, typed.Longitude, typed.Altitude);
+            UseGpsCommand.RaiseCanExecuteChanged();
+            UpdateGpsStatus();
+            SendSensorCot(); // move the marker now, not at the next 10 s tick
+            StatusText = "Using the typed position until you press Use GPS";
+        }
+
+        private void OnUseGps()
+        {
+            _manualPosition = false;
+            UseGpsCommand.RaiseCanExecuteChanged();
+            SyncPositionFromService();
+            UpdateGpsStatus();
+            SendSensorCot();
+            StatusText = "Using the position from WinTAK";
         }
 
         private void RefreshStreamUrlDisplay()

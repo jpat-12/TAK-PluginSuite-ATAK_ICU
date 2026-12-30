@@ -11,7 +11,7 @@ Run the template's secret-scan preflight and stage files by name before every co
 - `ATAK5.6/`, `ATAK5.7/`, `ATAK5.8/`, `ATAK5.9/`: one Gradle project per ATAK-CIV SDK
   (`ATAK_VERSION` 5.6.0 / 5.7.0 / 5.8.0 / 5.9.0 in `app/build.gradle`). A fix to one tree goes in
   all four unless the SDK APIs differ.
-- `WinTAK/`: separate C# implementation (.NET Framework 4.8, x64, TakSdkVersion 5.6.0.151).
+- `WinTAK/`: separate C# implementation (.NET Framework 4.8, x64, TakSdkVersion 5.6.0.151 by default).
   No code is shared with the ATAK trees, by design.
 
 ## Build environment
@@ -20,14 +20,17 @@ Run the template's secret-scan preflight and stage files by name before every co
   deeper (`ATAK-CIV-5.7.0.7-SDK/ATAK-CIV-5.7.0.7-SDK`); 5.8 (`ATAK-CIV-5.8.0.4-SDK`) and 5.9
   (`ATAK-CIV-5.9.0.4-SDK`) are flat.
 - ATAK: `cd ATAK5.x && ./gradlew :app:assembleCivDebug testCivDebugUnitTest`
-- WinTAK: `WinTAK/ICUVideoStreamer.sln` in Visual Studio 2022. WinTAK DLLs go in
-  `WinTAK/libs/` (gitignored, never committed). The Debug post-build copies the DLL into the
-  local WinTAK `Plugins` folder.
+- WinTAK: `WinTAK/ICUVideoStreamer.sln` in Visual Studio 2022. WinTAK DLLs come from
+  `WinTakDir`, or for the default version from `WinTAK/libs/` (gitignored, never committed).
+  One build per WinTAK version with `-p:WinTakSdkVersion=`; Release also makes the `.wpk`.
+- WinTAK tests, any OS: `dotnet test WinTAK/ICUVideoStreamer.Tests`.
 - `python build_submission_zip.py ATAK5.x` builds the submission zip.
 
 ## Versioning
 - `PLUGIN_VERSION` in each `ATAK5.x/app/build.gradle` is kept identical across trees; it also
   derives `versionCode` (MDM upgrades depend on it rising). Add a CHANGELOG.md entry.
+- WinTAK has its own version: `WpkVersion` in `WinTAK/ICUVideoStreamer.csproj` and
+  `AssemblyVersion` in `Properties/AssemblyInfo.cs`; keep them the same.
 - Bump PATCH only (3.2.1 -> 3.2.2) per build unless Jon asks otherwise.
 
 ## Never run without Jon asking

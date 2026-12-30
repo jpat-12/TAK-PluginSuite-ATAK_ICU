@@ -1,7 +1,8 @@
 package com.atakmap.android.icu.serve.rtsp;
 
 import android.util.Base64;
-import android.util.Log;
+
+import com.atakmap.android.icu.util.Log;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -10,6 +11,7 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.net.SocketTimeoutException;
 import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.Random;
@@ -29,13 +31,16 @@ public class RtspPusher {
 
     private static final String TAG = "ICU.RtspPush";
 
+    /** How long the server may take over each reply while the publish is being set up. */
+    private static final int REPLY_TIMEOUT_MS = 5000;
+
     private final String host;
     private final int    port;
     private final String path;
     private final String user, pass;
 
     private final String baseUrl;
-    private Socket socket;
+    private final Socket socket = new Socket();   // made up front so close() can end a dial
     private InputStream inRaw;
     private BufferedReader in;
     private OutputStream out;
@@ -105,9 +110,9 @@ public class RtspPusher {
         this.sps = strip(sps);
         this.pps = strip(pps);
 
-        socket = new Socket();
         socket.connect(new InetSocketAddress(host, port), 5000);
         socket.setTcpNoDelay(true);
+        socket.setSoTimeout(REPLY_TIMEOUT_MS);
         inRaw = socket.getInputStream();
         in    = new BufferedReader(new InputStreamReader(inRaw));
         out   = socket.getOutputStream();
@@ -183,6 +188,7 @@ public class RtspPusher {
         Resp record = request("RECORD", baseUrl, "Range: npt=0.000-\r\n", null);
         Log.d(TAG, "RECORD -> " + record.code);
         if (record.code != 200) { logFail("RECORD", record); throw new IOException("RECORD failed: " + record.code); }
+        socket.setSoTimeout(0);   // once live, a quiet server is normal
         streaming = true;
         startDrain();   // keep the socket read side drained so the server's writes don't back up
         Log.d(TAG, "RTSP publishing → " + baseUrl + " (session " + session + ", rtpChannel " + rtpChannel + ")");
@@ -230,12 +236,11 @@ public class RtspPusher {
         // Closing the socket unblocks the drain thread's read and signals EOF to the server,
         // which destroys the session. (A formal TEARDOWN would race the drain reader for its
         // response, so we rely on the disconnect instead — gortsplib handles EOF cleanly.)
-        try { if (socket != null) socket.close(); } catch (Exception ignored) {}
+        try { socket.close(); } catch (Exception ignored) {}
         if (drainThread != null) {
             try { drainThread.join(300); } catch (InterruptedException ignored) {}
             drainThread = null;
         }
-        socket = null;
     }
 
     // ── RTP send (interleaved over TCP) ───────────────────────────────────────
@@ -369,7 +374,11 @@ public class RtspPusher {
         if (body != null) r.append(body);
         out.write(r.toString().getBytes("UTF-8"));
         out.flush();
-        return readResponse();
+        try {
+            return readResponse();
+        } catch (SocketTimeoutException e) {
+            throw new IOException("server did not answer " + method);
+        }
     }
 
     private Resp readResponse() throws IOException {

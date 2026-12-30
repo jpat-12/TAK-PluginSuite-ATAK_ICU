@@ -199,16 +199,16 @@ namespace ICUVideoStreamer
 
         private void UpdateFfmpegResolvedLabel()
         {
-            string custom = TxtFfmpegPath.Text?.Trim();
-            bool usingCustom = !string.IsNullOrEmpty(custom) && System.IO.File.Exists(custom);
-            bool bundledExists = System.IO.File.Exists(AppSettings.BundledFfmpegPath);
+            string exe = AppSettings.ResolveFfmpeg(TxtFfmpegPath.Text);
 
-            if (usingCustom)
-                TxtFfmpegResolved.Text = "Using: " + custom;
-            else if (bundledExists)
-                TxtFfmpegResolved.Text = "Using bundled: " + AppSettings.BundledFfmpegPath;
+            if (!System.IO.File.Exists(exe))
+                TxtFfmpegResolved.Text = AppSettings.FfmpegMissingText;
+            else if (exe != AppSettings.BundledFfmpegPath)
+                TxtFfmpegResolved.Text = "Using: " + exe;
+            else if (string.IsNullOrWhiteSpace(TxtFfmpegPath.Text))
+                TxtFfmpegResolved.Text = "Using the FFmpeg that comes with ICU.";
             else
-                TxtFfmpegResolved.Text = "Warning: bundled ffmpeg.exe not found at " + AppSettings.BundledFfmpegPath;
+                TxtFfmpegResolved.Text = "No ffmpeg.exe at that path. Using the one that comes with ICU.";
         }
 
         private void BtnShowPassword_Click(object sender, RoutedEventArgs e)
