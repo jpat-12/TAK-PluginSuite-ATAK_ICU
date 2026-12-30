@@ -48,7 +48,7 @@ own SDK.)
    ```
 
    Output APK: `app/build/outputs/apk/civ/debug/`
-   (`ATAK-Plugin-ATAK_ICU-<ver>-<git>-5.9.0-civ-debug.apk`).
+   (`ATAK-Plugin-ATAK_ICU-<ver>-ATAK-5.9-civ-debug.apk`).
    `:app:assembleCivRelease` also builds clean (R8 + the ATAK repackage rules).
 
 4. Install to a device already running ATAK-CIV 5.9.0, then load via

@@ -262,7 +262,11 @@
        FFmpeg in ffmpeg\ (python get-ffmpeg.py): the build fails without it, because a .wpk with no
        FFmpeg gives the user no video. -->
   <Target Name="PackageWpk" AfterTargets="Build" Condition="'$(Configuration)' == 'Release'">
-    <Exec Command="python &quot;$(MSBuildProjectDirectory)\build-wpk.py&quot; $(WpkVersion) $(WinTakSdkVersion) &quot;$(TargetPath)&quot; &quot;$(TargetDir)WinTAK-ICU-$(WpkVersion)-$(WinTakSdkVersion).wpk&quot;" />
+    <PropertyGroup>
+      <!-- Release file name: WinTAK major.minor only, for example 5.6. -->
+      <WinTakMajorMinor>$([System.Version]::Parse('$(WinTakSdkVersion)').ToString(2))</WinTakMajorMinor>
+    </PropertyGroup>
+    <Exec Command="python &quot;$(MSBuildProjectDirectory)\build-wpk.py&quot; $(WpkVersion) $(WinTakSdkVersion) &quot;$(TargetPath)&quot; &quot;$(TargetDir)WinTAK-Plugin-ICU-$(WpkVersion)-$(WinTakMajorMinor)-civ-release.wpk&quot;" />
   </Target>
 
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />

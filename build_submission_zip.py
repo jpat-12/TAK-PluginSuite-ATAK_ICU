@@ -149,7 +149,7 @@ def main() -> None:
     version = plugin_version(tree)
     sdk = args.tree.replace("ATAK", "")          # ATAK5.6 -> 5.6
     out = root / (args.output or
-                  f"ATAK-Plugin-ATAK_ICU-{version}-{sdk}-civ-release.zip")
+                  f"ATAK-Plugin-ATAK_ICU-{version}-ATAK-{sdk}-civ-release.zip")
 
     rels = allowlist(root, args.tree, include_main_jar=not args.no_main_jar)
     files = dirs = 0
