@@ -197,8 +197,8 @@ android {
 
     sourceSets {
         main {
-            // Keep archive/version naming consistent with the wider plugin community.
-            setProperty("archivesBaseName", "ATAK-Plugin-" + rootProject.name + "-" + PLUGIN_VERSION + "-" + getVersionName() + "-" + ATAK_VERSION)
+            // Release file name: ATAK-Plugin-ATAK_ICU-<version>-ATAK-<major.minor>, and Gradle adds "-civ-release".
+            setProperty("archivesBaseName", "ATAK-Plugin-ATAK_ICU-" + PLUGIN_VERSION + "-ATAK-" + ATAK_VERSION.tokenize('.').take(2).join('.'))
             // versionCode derived from PLUGIN_VERSION (3.0.0 -> 30000), NOT takdev's
             // getVersionCode(): that is git-derived, so every build from a source zip
             // (tak.gov, and the archives this plugin actually ships from) falls back
